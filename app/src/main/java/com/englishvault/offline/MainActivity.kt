@@ -1,8 +1,18 @@
 package com.englishvault.offline
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Bundle
+import android.provider.MediaStore
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -26,6 +36,40 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var db: EnglishLexiconDb
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var onImageCapturedCallback: ((Bitmap) -> Unit)? = null
+    private var onVoiceTranscriptCallback: ((String, Boolean) -> Unit)? = null
+    private var voiceLangCode = "en-US"
+    private val transcriptHistory = mutableListOf<String>()
+
+    private val cameraPreviewLauncher = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
+        if (bmp != null) {
+            onImageCapturedCallback?.invoke(bmp)
+        } else {
+            Toast.makeText(this, "Pengambilan foto dibatalkan.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val galleryPickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val bmp = VisionVoiceEngine.loadScaledBitmapFromUri(this, uri)
+            if (bmp != null) {
+                onImageCapturedCallback?.invoke(bmp)
+            } else {
+                Toast.makeText(this, "Gagal membaca gambar dari galeri.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
+        val camOk = perms[Manifest.permission.CAMERA] == true
+        val micOk = perms[Manifest.permission.RECORD_AUDIO] == true
+        if (camOk) {
+            cameraPreviewLauncher.launch(null)
+        } else if (micOk) {
+            startVoiceListeningInternal()
+        }
+    }
 
     private var activeTab = 0 // 0=Belajar, 1=Slang, 2=Game, 3=Translate, 4=Tutor
     private var difficultyMode = 1 // 0=Bermain, 1=Pemula, 2=Menengah, 3=Mahir, 4=Expert
@@ -117,7 +161,72 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun launchCameraScan(onResult: (Bitmap) -> Unit) {
+        onImageCapturedCallback = onResult
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            cameraPreviewLauncher.launch(null)
+        } else {
+            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+        }
+    }
+
+    private fun launchGalleryScan(onResult: (Bitmap) -> Unit) {
+        onImageCapturedCallback = onResult
+        galleryPickerLauncher.launch("image/*")
+    }
+
+    private fun startVoiceSession(langCode: String, onTranscript: (String, Boolean) -> Unit) {
+        voiceLangCode = langCode
+        onVoiceTranscriptCallback = onTranscript
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startVoiceListeningInternal()
+        } else {
+            permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+        }
+    }
+
+    private fun startVoiceListeningInternal() {
+        try {
+            speechRecognizer?.destroy()
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLangCode)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            }
+            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    onVoiceTranscriptCallback?.invoke("🎙️ Mendengarkan ($voiceLangCode)... silakan bicara sekarang!", false)
+                }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(error: Int) {
+                    onVoiceTranscriptCallback?.invoke("⚠️ Suara tidak tertangkap (kode $error). Ketuk tombol Voice untuk ulang.", true)
+                }
+                override fun onResults(results: Bundle?) {
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (text.isNotEmpty()) {
+                        onVoiceTranscriptCallback?.invoke(text, true)
+                    }
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (partial.isNotEmpty()) {
+                        onVoiceTranscriptCallback?.invoke(partial, false)
+                    }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            speechRecognizer?.startListening(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Layanan Voice belum tersedia di perangkat: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onDestroy() {
+        speechRecognizer?.destroy()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
@@ -959,13 +1068,69 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         pageContainer.addView(spaceH(12))
 
         val inputEt = EditText(this).apply {
-            hint = "Ketik kata atau kalimat (Inggris / Indonesia)..."
+            hint = "Ketik, scan foto, atau ucapkan kata/kalimat..."
             setPadding(dp(14), dp(12), dp(14), dp(12))
             setTextColor(primaryText())
             setHintTextColor(secondaryText())
             background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 18f)
         }
         pageContainer.addView(inputEt)
+        pageContainer.addView(spaceH(8))
+
+        val mediaBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun makeActionChip(label: String, tintHex: String, textHex: String, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setPadding(dp(6), dp(9), dp(6), dp(9))
+                setTextColor(Color.parseColor(textHex))
+                background = LiquidGlassTheme.glassPill(this@MainActivity, tintHex, "#4438BDF8", 12f)
+                setOnClickListener { onClick() }
+            }
+        }
+
+        val handleBitmapForTranslate: (Bitmap) -> Unit = { bmp ->
+            Toast.makeText(this, "🔍 Memindai teks dari gambar...", Toast.LENGTH_SHORT).show()
+            VisionVoiceEngine.runOfflineOcr(
+                bmp,
+                onResult = { extracted ->
+                    inputEt.setText(extracted)
+                    Toast.makeText(this, "✅ Teks berhasil dipindai!", Toast.LENGTH_SHORT).show()
+                },
+                onError = { err ->
+                    Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                }
+            )
+        }
+
+        mediaBar.addView(makeActionChip("📷 Kamera", "#220284C7", "#38BDF8") { launchCameraScan(handleBitmapForTranslate) })
+        mediaBar.addView(spaceW(6))
+        mediaBar.addView(makeActionChip("🖼️ Galeri", "#2210B981", "#34D399") { launchGalleryScan(handleBitmapForTranslate) })
+        mediaBar.addView(spaceW(6))
+        mediaBar.addView(makeActionChip("🎙️ Voice EN", "#228B5CF6", "#A78BFA") {
+            startVoiceSession("en-US") { transcript, isFinal ->
+                inputEt.setText(transcript)
+                if (isFinal && !transcript.startsWith("⚠️")) {
+                    transcriptHistory.add(0, "🇺🇸 [EN] $transcript")
+                }
+            }
+        })
+        mediaBar.addView(spaceW(6))
+        mediaBar.addView(makeActionChip("🎙️ Voice ID", "#22F59E0B", "#FBBF24") {
+            startVoiceSession("id-ID") { transcript, isFinal ->
+                inputEt.setText(transcript)
+                if (isFinal && !transcript.startsWith("⚠️")) {
+                    transcriptHistory.add(0, "🇮🇩 [ID] $transcript")
+                }
+            }
+        })
+        pageContainer.addView(mediaBar)
         pageContainer.addView(spaceH(10))
 
         val resultCard = LinearLayout(this).apply {
@@ -1103,7 +1268,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         val promptEt = EditText(this).apply {
-            hint = "Tanya arti kata, grammar, slang, atau tempel kalimat untuk dikoreksi..."
+            hint = "Tanya AI, rekam suara, atau scan foto soal/buku..."
             setText(pendingPrompt)
             minLines = 2
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -1112,6 +1277,83 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 18f)
         }
         pageContainer.addView(promptEt)
+        pageContainer.addView(spaceH(8))
+
+        val tutorToolsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun makeTutorToolChip(label: String, tintHex: String, textHex: String, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setPadding(dp(6), dp(9), dp(6), dp(9))
+                setTextColor(Color.parseColor(textHex))
+                background = LiquidGlassTheme.glassPill(this@MainActivity, tintHex, "#4438BDF8", 12f)
+                setOnClickListener { onClick() }
+            }
+        }
+
+        val handleTutorImage: (Bitmap) -> Unit = { bmp ->
+            Toast.makeText(this, "🔍 Memindai gambar & menganalisis...", Toast.LENGTH_SHORT).show()
+            VisionVoiceEngine.runOfflineOcr(
+                bmp,
+                onResult = { extracted ->
+                    promptEt.setText(extracted)
+                    val apiKey = db.getStat("gemini_api_key", "")
+                    if (apiKey.isNotBlank()) {
+                        Thread {
+                            val visionRes = VisionVoiceEngine.analyzeImageWithGemini(
+                                bmp,
+                                extracted,
+                                "Transkripsikan, terjemahkan ke bahasa Indonesia, dan jelaskan isi gambar ini.",
+                                apiKey
+                            )
+                            runOnUiThread {
+                                if (visionRes != null) {
+                                    transcriptHistory.add(0, "📷 [Scan Vision] $extracted")
+                                    db.setStat("last_vision_reply", "${visionRes.first}|||${visionRes.second}")
+                                    renderScreen()
+                                }
+                            }
+                        }.start()
+                    }
+                },
+                onError = { err -> Toast.makeText(this, err, Toast.LENGTH_LONG).show() }
+            )
+        }
+
+        tutorToolsRow.addView(makeTutorToolChip("📷 Scan Kamera", "#220284C7", "#38BDF8") { launchCameraScan(handleTutorImage) })
+        tutorToolsRow.addView(spaceW(6))
+        tutorToolsRow.addView(makeTutorToolChip("🖼️ Scan Galeri", "#2210B981", "#34D399") { launchGalleryScan(handleTutorImage) })
+        tutorToolsRow.addView(spaceW(6))
+        tutorToolsRow.addView(makeTutorToolChip("🎙️ Voice Live", "#228B5CF6", "#A78BFA") {
+            startVoiceSession("en-US") { transcript, isFinal ->
+                promptEt.setText(transcript)
+                if (isFinal && !transcript.startsWith("⚠️")) {
+                    transcriptHistory.add(0, "🎙️ [Voice] $transcript")
+                }
+            }
+        })
+        tutorToolsRow.addView(spaceW(6))
+        tutorToolsRow.addView(makeTutorToolChip("📜 Transkrip (${transcriptHistory.size})", "#22F59E0B", "#FBBF24") {
+            val items = if (transcriptHistory.isEmpty()) arrayOf("Belum ada riwayat transkrip suara/scan sesi ini.") else transcriptHistory.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("📜 Riwayat Transkrip Voice & Scan")
+                .setItems(items) { _, which ->
+                    if (transcriptHistory.isNotEmpty()) {
+                        val clean = transcriptHistory[which].substringAfter("] ").trim()
+                        promptEt.setText(clean)
+                        speakEnglish(clean)
+                    }
+                }
+                .setPositiveButton("Tutup", null)
+                .show()
+        })
+        pageContainer.addView(tutorToolsRow)
         pageContainer.addView(spaceH(10))
 
         val askBtn = TextView(this).apply {
@@ -1142,9 +1384,29 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             textSize = 14f
             setTextColor(primaryText())
         }
+        val speakTutorBtn = TextView(this).apply {
+            text = "🔊 Dengarkan Penjelasan"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setTextColor(Color.parseColor("#38BDF8"))
+            background = LiquidGlassTheme.glassPill(this@MainActivity, "#220284C7", "#440284C7", 12f)
+            setOnClickListener { speakEnglish(answerBodyTv.text.toString().take(320)) }
+        }
+
+        val lastVision = db.getStat("last_vision_reply", "")
+        if (lastVision.contains("|||")) {
+            db.setStat("last_vision_reply", "")
+            val parts = lastVision.split("|||", limit = 2)
+            engineBadgeTv.text = "⚡ Dijawab oleh: ${parts[0]}"
+            answerBodyTv.text = parts[1]
+        }
+
         answerCard.addView(engineBadgeTv)
         answerCard.addView(spaceH(6))
         answerCard.addView(answerBodyTv)
+        answerCard.addView(spaceH(10))
+        answerCard.addView(speakTutorBtn)
         pageContainer.addView(answerCard)
 
         fun executeQuery(qText: String) {
