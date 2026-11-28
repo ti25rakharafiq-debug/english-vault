@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.util.Calendar
 import java.util.Locale
 
-class EnglishLexiconDb(private val appContext: Context) : SQLiteOpenHelper(appContext, "english_vault_full.db", null, 2) {
+class EnglishLexiconDb(private val appContext: Context) : SQLiteOpenHelper(appContext, "english_vault_full.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
