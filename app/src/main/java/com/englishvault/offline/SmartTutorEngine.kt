@@ -12,55 +12,82 @@ import java.util.Locale
 object SmartTutorEngine {
 
     fun askHybridTutor(prompt: String, db: EnglishLexiconDb, geminiApiKey: String): Pair<String, String> {
-        val cleanKey = geminiApiKey.trim()
+        val cleanKey = geminiApiKey.trim().replace("\"", "").replace("'", "")
         if (cleanKey.isNotEmpty()) {
-            val cloudReply = callGeminiApi(prompt, cleanKey)
-            if (cloudReply != null) {
-                return "Gemini Cloud API" to cloudReply
+            val (ok, resultText) = callGeminiApi(prompt, cleanKey)
+            if (ok) {
+                return "Google Gemini AI (Cloud)" to resultText
+            } else {
+                val offlineBackup = runDeterministicOfflineTutor(prompt, db)
+                return "Offline Backup (Info Gemini: $resultText)" to offlineBackup
             }
         }
-        return "Mesin Logika Offline (3.000+ Kata)" to runDeterministicOfflineTutor(prompt, db)
+        return "Mesin Logika Offline (15.000+ Kata)" to runDeterministicOfflineTutor(prompt, db)
     }
 
-    private fun callGeminiApi(prompt: String, apiKey: String): String? {
-        return try {
-            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
-            val url = URL(endpoint)
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 9000
-                readTimeout = 14000
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                doOutput = true
-            }
+    private fun callGeminiApi(prompt: String, apiKey: String): Pair<Boolean, String> {
+        val models = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")
+        var lastError = "Gagal terhubung ke server Google"
 
-            val systemPrompt = "Kamu adalah Tutor Bahasa Inggris ramah untuk pelajar Indonesia. Jawab singkat, jelas, terstruktur dengan contoh kalimat Inggris dan artinya dalam bahasa Indonesia."
-            val payload = JSONObject().apply {
-                put("contents", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("parts", JSONArray().apply {
-                            put(JSONObject().put("text", "$systemPrompt\n\nPertanyaan pengguna: $prompt"))
+        for (model in models) {
+            try {
+                val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+                val url = URL(endpoint)
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("x-goog-api-key", apiKey)
+                    if (apiKey.startsWith("AQ.")) {
+                        setRequestProperty("Authorization", "Bearer $apiKey")
+                    }
+                    doOutput = true
+                }
+
+                val systemPrompt = "Kamu adalah Tutor Bahasa Inggris yang cerdas, santai, dan jelas untuk pengguna Indonesia. Jawab langsung ke inti pertanyaan pengguna dengan bahasa Indonesia yang natural, sertakan contoh kalimat bahasa Inggris beserta artinya."
+                val payload = JSONObject().apply {
+                    put("contents", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("parts", JSONArray().apply {
+                                put(JSONObject().put("text", "$systemPrompt\n\nPertanyaan pengguna: $prompt"))
+                            })
                         })
                     })
-                })
+                }
+
+                OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(payload.toString()) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val raw = if (stream != null) {
+                    BufferedReader(InputStreamReader(stream, "UTF-8")).use { it.readText() }
+                } else ""
+
+                if (code in 200..299) {
+                    val json = JSONObject(raw)
+                    val text = json.optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")
+                        ?.optJSONObject(0)
+                        ?.optString("text")
+                        ?.trim()
+                    if (!text.isNullOrEmpty()) {
+                        return true to text
+                    }
+                } else {
+                    val errMsg = try {
+                        JSONObject(raw).optJSONObject("error")?.optString("message")
+                    } catch (_: Exception) {
+                        null
+                    }
+                    lastError = "HTTP $code${if (!errMsg.isNullOrBlank()) ": ${errMsg.take(90)}" else ""}"
+                }
+            } catch (e: Exception) {
+                lastError = e.javaClass.simpleName + ": " + (e.message?.take(70) ?: "cek koneksi internet")
             }
-
-            OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(payload.toString()) }
-            if (conn.responseCode !in 200..299) return null
-
-            val raw = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-            val json = JSONObject(raw)
-            val text = json.optJSONArray("candidates")
-                ?.optJSONObject(0)
-                ?.optJSONObject("content")
-                ?.optJSONArray("parts")
-                ?.optJSONObject(0)
-                ?.optString("text")
-                ?.trim()
-            if (text.isNullOrEmpty()) null else text
-        } catch (_: Exception) {
-            null
         }
+        return false to lastError
     }
 
     fun runDeterministicOfflineTutor(query: String, db: EnglishLexiconDb): String {
@@ -68,7 +95,6 @@ object SmartTutorEngine {
         val lower = q.lowercase(Locale.US)
         val sb = StringBuilder()
 
-        // 1. Cek kecocokan dengan Slang US/UK/Street
         val matchedSlang = LearningContentBank.slangList.firstOrNull {
             lower.contains(it.term.lowercase(Locale.US))
         }
@@ -79,7 +105,6 @@ object SmartTutorEngine {
             sb.append("• Catatan Konteks: ${matchedSlang.usageNote}\n\n")
         }
 
-        // 2. Cek kecocokan dengan Materi Tata Bahasa (Grammar)
         val matchedGrammar = LearningContentBank.grammarTopics.firstOrNull { topic ->
             lower.contains(topic.title.lowercase(Locale.US)) ||
                 (lower.contains("past") && topic.title.contains("Past")) ||
@@ -99,31 +124,12 @@ object SmartTutorEngine {
             sb.append("\n")
         }
 
-        // 3. Pemeriksa Kesalahan Grammar Umum (Rule-Based Syntax Checker)
-        val corrections = mutableListOf<String>()
-        if (Regex("\\b(he|she|it)\\s+(don't|have|go|do|eat|work)\\b").containsMatchIn(lower)) {
-            corrections.add("Subjek tunggal (he/she/it) pada Simple Present memakai doesn't / has / goes / does (tambah -s/-es).")
-        }
-        if (Regex("\\b(i|you|we|they)\\s+(doesn't|has|was)\\b").containsMatchIn(lower)) {
-            corrections.add("Subjek I/you/we/they memakai don't / have / were (kecuali 'I was').")
-        }
-        if (Regex("\\ba\\s+[aeiou]\\w+").containsMatchIn(lower) && !lower.contains("a university") && !lower.contains("a user")) {
-            corrections.add("Gunakan artikel 'an' sebelum kata berbunyi vokal (contoh: an apple, an hour).")
-        }
-        if (Regex("\\b(can|could|should|must|will|would)\\s+to\\s+\\w+").containsMatchIn(lower)) {
-            corrections.add("Setelah modal verb (can/should/must/will), langsung pakai Verb-1 tanpa 'to' (contoh: 'I can go', bukan 'I can to go').")
-        }
-        if (Regex("\\byesterday\\b").containsMatchIn(lower) && Regex("\\b(go|eat|buy|see|come|visit|study)\\b").containsMatchIn(lower)) {
-            corrections.add("Ada keterangan waktu 'yesterday' — ubah kata kerja ke bentuk lampau Verb-2 (went, ate, bought, saw, came, visited, studied).")
-        }
-        if (corrections.isNotEmpty()) {
-            sb.append("🛠️ Koreksi & Analisis Kalimat:\n")
-            corrections.forEach { sb.append("• $it\n") }
-            sb.append("\n")
-        }
-
-        // 4. Cari Kata Kunci di Database Kamus 3.000++ Kata
-        val stopWords = setOf("apa", "arti", "dari", "kata", "jelaskan", "penggunaan", "contoh", "kalimat", "bagaimana", "cara", "pakai", "bahasa", "inggris", "indonesia", "dan", "yang", "untuk", "tentang", "slang", "grammar", "what", "is", "the", "meaning", "of", "how", "to", "use")
+        val stopWords = setOf(
+            "apa", "arti", "dari", "kata", "jelaskan", "penggunaan", "contoh", "kalimat",
+            "bagaimana", "cara", "pakai", "bahasa", "inggris", "indonesia", "dan", "yang",
+            "untuk", "tentang", "slang", "grammar", "kenapa", "mengapa", "adalah", "nya",
+            "what", "is", "the", "meaning", "of", "how", "to", "use", "why"
+        )
         val tokens = lower.replace(Regex("[^a-z0-9\\s'-]"), " ")
             .split(Regex("\\s+"))
             .filter { it.length >= 2 && it !in stopWords }
@@ -136,14 +142,13 @@ object SmartTutorEngine {
             if (exact != null) {
                 foundEntries.add(exact)
             } else {
-                val searchRes = db.searchDictionary(tok, 2)
-                foundEntries.addAll(searchRes)
+                foundEntries.addAll(db.searchDictionary(tok, 2))
             }
         }
 
         val uniqueEntries = foundEntries.distinctBy { it.id }.take(5)
         if (uniqueEntries.isNotEmpty()) {
-            sb.append("📖 Bedah Kosakata dari Kamus (3.000+ Kata):\n")
+            sb.append("📖 Bedah Kosakata dari Kamus (15.000+ Kata):\n")
             for (v in uniqueEntries) {
                 sb.append("• ${v.english} [${v.pos} • ${v.level}] = ${v.indonesian}\n")
                 sb.append("  Contoh: \"${v.exampleEn}\" (${v.exampleId})\n")
@@ -152,9 +157,7 @@ object SmartTutorEngine {
         }
 
         if (sb.isEmpty()) {
-            sb.append("💡 Tips Belajar Cepat:\n")
-            sb.append("Ketik kata bahasa Inggris/Indonesia apa saja (misal: 'resilient', 'break down', 'Simple Past', atau tulis kalimatmu untuk dicek grammar-nya).\n\n")
-            sb.append("🔑 Ingin diskusi bebas tingkat lanjut? Tempelkan Google Gemini API Key kamu di tombol 'Gemini API' di atas — tetap ringan tanpa AI lokal di HP!")
+            sb.append("💡 Ketik kata bahasa Inggris/Indonesia atau tempel API Key Gemini kamu (format AQ. atau AIza...) di tombol kanan atas untuk diskusi bebas dengan AI.")
         }
 
         return sb.toString().trim()
@@ -177,7 +180,6 @@ object SmartTutorEngine {
             return translated to matches
         }
 
-        // Terjemahan kata-per-kata cerdas untuk kalimat pendek dari kamus 3.000++ kata
         val words = clean.split(Regex("\\s+"))
         if (words.size > 1) {
             val translatedWords = words.map { rawWord ->
@@ -188,7 +190,7 @@ object SmartTutorEngine {
                 }
                 if (hit != null) {
                     val core = if (hit.english.equals(stripped, ignoreCase = true)) {
-                        hit.indonesian.substringBefore("/").trim()
+                        hit.indonesian.substringBefore("/").substringBefore(";").trim()
                     } else {
                         hit.english
                     }
@@ -204,7 +206,7 @@ object SmartTutorEngine {
         val fallbackText = if (topFallback != null) {
             "Hasil terdekat: ${topFallback.english} ↔ ${topFallback.indonesian}"
         } else {
-            "Kata belum ditemukan di kamus lokal — coba kata dasar (misal: 'run', 'belajar', 'airport')."
+            "Kata belum ditemukan di kamus lokal."
         }
         return fallbackText to matches
     }

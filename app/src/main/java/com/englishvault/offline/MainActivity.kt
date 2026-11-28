@@ -1169,7 +1169,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun openGeminiApiKeyDialog() {
         val et = EditText(this).apply {
-            hint = "Tempel Google Gemini API Key (AIzaSy...)"
+            hint = "Tempel Google Gemini API Key (AQ. atau AIza...)"
             setText(db.getStat("gemini_api_key", ""))
         }
         AlertDialog.Builder(this)

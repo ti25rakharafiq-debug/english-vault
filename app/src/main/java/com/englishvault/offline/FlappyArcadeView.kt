@@ -31,8 +31,8 @@ class FlappyArcadeView(
 
     private var birdY = 0f
     private var birdVy = 0f
-    private val gravity = 0.72f
-    private val flapImpulse = -13.5f
+    private val gravity = 0.44f
+    private val flapImpulse = -10.2f
 
     private var gateX = 0f
     private var gateSpeed = 5.5f
@@ -87,11 +87,11 @@ class FlappyArcadeView(
 
     init {
         gateSpeed = when (difficultyMode) {
-            0 -> 4.5f
-            1 -> 5.6f
-            2 -> 6.8f
-            3 -> 8.0f
-            else -> 9.4f
+            0 -> 2.1f
+            1 -> 2.7f
+            2 -> 3.4f
+            3 -> 4.2f
+            else -> 5.1f
         }
         spawnNextGate(initial = true)
     }
