@@ -462,6 +462,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
 
     private fun renderScreen() {
+        ElephantCallLauncher.scheduleQuickCard(this@MainActivity) // EV_CALL_HOOK
         rootLayout.background = LiquidGlassTheme.auroraBackdrop(isDark())
         bottomNavBar.background = LiquidGlassTheme.glassCard(this, isDark(), 26f)
         pageContainer.removeAllViews()
