@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EnglishVault</string>
+    <string name="widget_desc_1x1">1x1 • Word of the Day &amp; Auto Audio</string>
+    <string name="widget_desc_2x1">2x1 • Streak Harian, Hafalan &amp; Kuis Cepat</string>
+    <string name="widget_desc_4x2">4x2 • Kartu Kosakata Harian, Translate &amp; Tutor</string>
+</resources>
