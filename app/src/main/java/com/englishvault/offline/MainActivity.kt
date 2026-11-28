@@ -969,7 +969,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 resultTv.text = "Ketik kata di atas untuk melihat terjemahan & contoh kalimat..."
                 speakResBtn.visibility = View.GONE
                 val wotd = db.getWordOfTheDay()
-                matchesHolder.addView(TextView(this).apply {
+                matchesHolder.addView(TextView(this@MainActivity).apply {
                     text = "Kata Hari Ini: ${wotd.english} = ${wotd.indonesian}"
                     textSize = 13f
                     setTextColor(secondaryText())
