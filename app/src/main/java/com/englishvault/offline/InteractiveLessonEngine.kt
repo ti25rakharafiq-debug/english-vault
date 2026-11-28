@@ -37,75 +37,36 @@ object InteractiveLessonEngine {
         onSessionComplete: () -> Unit
     ) {
         try {
+            // EV_LESSON_BUILDER_V2: aturan pembuatan soal ada di LessonSanitizer.kt
             val rawPool = db.getVocabForDifficulty(difficultyMode, 30)
-                .filter { it.english.length in 2..22 && !it.indonesian.contains("<") }
+                .filter { LessonSanitizer.isUsable(it.english, it.indonesian) }
             val fallbackPool = db.searchDictionary("", 40)
-                .filter { it.english.length in 2..22 && !it.indonesian.contains("<") }
-            val pool = (rawPool + fallbackPool).distinctBy { it.english.lowercase() }.take(25)
+                .filter { LessonSanitizer.isUsable(it.english, it.indonesian) }
+            val pool = (rawPool.shuffled() + fallbackPool.shuffled())
+                .distinctBy { LessonSanitizer.stemKey(LessonSanitizer.cleanHeadword(it.english)) }
+                .take(40)
 
-            val engDistractors = pool.map { it.english }.filter { !it.contains(" ") }.distinct()
+            val engDistractors = LessonSanitizer.cleanOptionWords(pool.map { it.english })
             if (pool.size < 4) {
                 Toast.makeText(ctx, "Data kosakata sedang dimuat, coba sebentar lagi.", Toast.LENGTH_SHORT).show()
                 return
             }
 
-            val steps = mutableListOf<LessonStep>()
-            for (i in 0 until 8) {
-                val v = pool[i % pool.size]
-                val cleanId = v.indonesian.substringBefore(";").substringBefore("/").trim()
-                when (i % 3) {
-                    0 -> {
-                        val opts = (engDistractors.filter { !it.equals(v.english, true) }.shuffled().take(2) + v.english).shuffled()
-                        steps.add(
-                            LessonStep(
-                                type = 0,
-                                instruction = "Pilih terjemahan yang benar",
-                                speechText = cleanId,
-                                speakAudioText = v.english,
-                                correctAnswer = v.english,
-                                explanationId = "${v.english} = $cleanId",
-                                options = opts,
-                                vocabId = v.id
-                            )
-                        )
-                    }
-                    1 -> {
-                        val sentenceWords = v.exampleEn.replace(".", "").split(" ").filter { it.length >= 3 }
-                        val targetWord = sentenceWords.maxByOrNull { it.length } ?: v.english
-                        val blanked = v.exampleEn.replace(targetWord, "________")
-                        val opts = (engDistractors.filter { !it.equals(targetWord, true) }.shuffled().take(2) + targetWord).shuffled()
-                        steps.add(
-                            LessonStep(
-                                type = 1,
-                                instruction = "Isi bagian yang kosong",
-                                speechText = blanked,
-                                speakAudioText = v.exampleEn,
-                                correctAnswer = targetWord,
-                                explanationId = v.exampleId,
-                                options = opts,
-                                vocabId = v.id
-                            )
-                        )
-                    }
-                    else -> {
-                        val words = v.exampleId.replace(".", "").split(" ").filter { it.isNotBlank() }.take(6)
-                        val cleanTarget = words.joinToString(" ")
-                        val extraChips = listOf("sangat", "sedang", "kemarin", "bersama").filter { it !in words }.take(2)
-                        steps.add(
-                            LessonStep(
-                                type = 2,
-                                instruction = "Terjemahkan kalimat ini",
-                                speechText = v.exampleEn,
-                                speakAudioText = v.exampleEn,
-                                correctAnswer = cleanTarget,
-                                explanationId = v.exampleId,
-                                options = (words + extraChips).shuffled(),
-                                vocabId = v.id
-                            )
-                        )
-                    }
-                }
+            val sources = pool.map {
+                LessonSanitizer.Source(it.id, it.english, it.indonesian, it.exampleEn, it.exampleId)
             }
+            val steps = LessonSanitizer.buildDrafts(sources, 8).map {
+                LessonStep(
+                    type = it.type,
+                    instruction = it.instruction,
+                    speechText = it.speechText,
+                    speakAudioText = it.speakAudioText,
+                    correctAnswer = it.correctAnswer,
+                    explanationId = it.explanationId,
+                    options = it.options,
+                    vocabId = it.vocabId
+                )
+            }.toMutableList()
 
             val dlg = Dialog(ctx, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
             dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
