@@ -231,7 +231,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onDestroy()
     }
 
-    private fun speakEnglish(text: String) {
+    private fun speakEnglish(text: String, pitch: Float = 1.0f, rate: Float = 0.96f) {
         if (ttsReady && tts != null) {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "EV_TTS")
         } else {
@@ -563,6 +563,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             pageContainer.addView(gCard)
             pageContainer.addView(spaceH(10))
         }
+
+        val mascotLessonBtn = TextView(this).apply {
+            text = "🎭 Mulai Sesi Latihan Karakter Interaktif"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setTextColor(Color.parseColor("#FFFFFF"))
+            background = LiquidGlassTheme.glassPill(this@MainActivity, "#16A34A", "#4ADE80", 18f)
+            LiquidGlassTheme.attachSpringTouch(this)
+            setOnClickListener {
+                InteractiveLessonEngine.startInteractiveSession(
+                    this@MainActivity,
+                    db,
+                    difficultyMode,
+                    isDark(),
+                    speakWithPersona = { txt, p, r -> speakEnglish(txt, p, r) },
+                    onSessionComplete = {
+                        Toast.makeText(this@MainActivity, "🎉 Sesi Karakter Selesai! XP Bertambah!", Toast.LENGTH_LONG).show()
+                        renderScreen()
+                    }
+                )
+            }
+        }
+        pageContainer.addView(spaceH(10))
+        pageContainer.addView(mascotLessonBtn)
     }
 
     private fun buildCategoryCard(category: String, total: Int, mastered: Int): View {
@@ -797,6 +823,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     // ==================== TAB 1: SLANG & BAHASA ASLI ====================
+    private var selectedSlangTab = "Slang US"
+    private var censorExplicit = true
+
     private fun renderSlangTab() {
         pageContainer.addView(TextView(this).apply {
             text = "Slang & Bahasa Asli"
@@ -805,159 +834,166 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setTextColor(primaryText())
         })
         pageContainer.addView(TextView(this).apply {
-            text = "Cara orang Inggris, Amerika & penutur kasual benar-benar berbicara"
+            text = "Cara orang Inggris dan Amerika benar-benar bicara"
             textSize = 12f
             setTextColor(secondaryText())
         })
         pageContainer.addView(spaceH(12))
 
-        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for (region in listOf("US", "UK", "Street")) {
-            val active = slangRegionFilter == region
-            val label = when (region) {
-                "US" -> "🇺🇸 Slang US"
-                "UK" -> "🇬🇧 Slang UK"
-                else -> "🔥 Bahasa Jalanan"
-            }
-            val btn = TextView(this).apply {
-                text = label
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                setTextColor(if (active) Color.parseColor("#0284C7") else primaryText())
-                background = if (active) {
-                    LiquidGlassTheme.glassPill(this@MainActivity, "#220284C7", "#0284C7", 16f)
-                } else {
-                    LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 16f)
-                }
-                setOnClickListener {
-                    slangRegionFilter = region
-                    renderScreen()
-                }
-            }
-            filterRow.addView(btn)
-            filterRow.addView(spaceW(8))
-        }
-        pageContainer.addView(filterRow)
-        pageContainer.addView(spaceH(10))
-
-        val searchBox = EditText(this).apply {
-            hint = "Cari istilah slang atau arti..."
-            setText(slangSearchQuery)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+        val searchEt = EditText(this).apply {
+            hint = "🔍 Cari istilah, singkatan, idiom, atau arti..."
+            setPadding(dp(14), dp(11), dp(14), dp(11))
             setTextColor(primaryText())
             setHintTextColor(secondaryText())
             background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 16f)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    slangSearchQuery = s?.toString() ?: ""
-                }
-                override fun afterTextChanged(s: Editable?) {}
-            })
         }
-        pageContainer.addView(searchBox)
+        pageContainer.addView(searchEt)
+        pageContainer.addView(spaceH(10))
+
+        val categories = listOf("Slang US", "Slang UK", "Bahasa Jalanan", "Idiom", "Singkatan", "Umpatan 18+")
+        val catScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val catRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (cat in categories) {
+            val active = (cat == selectedSlangTab)
+            val chip = TextView(this).apply {
+                text = cat
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setTextColor(if (active) Color.WHITE else primaryText())
+                background = if (active) {
+                    LiquidGlassTheme.glassPill(this@MainActivity, "#EA580C", "#FB923C", 20f)
+                } else {
+                    LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 20f)
+                }
+                setOnClickListener {
+                    selectedSlangTab = cat
+                    renderScreen()
+                }
+            }
+            catRow.addView(chip)
+            catRow.addView(spaceW(8))
+        }
+        catScroll.addView(catRow)
+        pageContainer.addView(catScroll)
         pageContainer.addView(spaceH(12))
 
-        val filtered = LearningContentBank.slangList.filter { item ->
-            val matchRegion = slangSearchQuery.isNotBlank() || item.region == slangRegionFilter
-            val matchQuery = slangSearchQuery.isBlank() ||
-                item.term.contains(slangSearchQuery, ignoreCase = true) ||
-                item.meaning.contains(slangSearchQuery, ignoreCase = true)
-            matchRegion && matchQuery
-        }
-
-        pageContainer.addView(TextView(this).apply {
-            text = "${filtered.size} entri ditemukan"
-            textSize = 12f
-            setTextColor(secondaryText())
-        })
-        pageContainer.addView(spaceH(8))
-
-        for (s in filtered) {
-            val card = LinearLayout(this).apply {
+        if (selectedSlangTab == "Umpatan 18+") {
+            val warnCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(14), dp(16), dp(14))
-                background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 22f)
+                background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 18f, if (isDark()) "#993F1D2E" else "#FFF1F2")
             }
-            val head = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            head.addView(TextView(this).apply {
-                text = s.term
-                textSize = 18f
+            warnCard.addView(TextView(this).apply {
+                text = "🔞 Mode 18+ (${if (censorExplicit) "Sensor Aktif" else "Tanpa Sensor"})"
+                textSize = 15f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(primaryText())
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setTextColor(Color.parseColor("#E11D48"))
             })
-            head.addView(TextView(this).apply {
-                text = "🔊 Audio"
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(dp(10), dp(5), dp(10), dp(5))
-                setTextColor(Color.parseColor("#0284C7"))
-                background = LiquidGlassTheme.glassPill(this@MainActivity, "#220284C7", "#440284C7", 12f)
-                setOnClickListener { speakEnglish(s.exampleEn) }
-            })
-            card.addView(head)
-            card.addView(spaceH(4))
-            card.addView(TextView(this).apply {
-                text = "${s.region} • ${s.level}"
-                textSize = 11f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#059669"))
-            })
-            card.addView(spaceH(6))
-            card.addView(TextView(this).apply {
-                text = s.meaning
-                textSize = 13f
-                setTextColor(primaryText())
-            })
-            card.addView(spaceH(8))
-
-            val exBox = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = LiquidGlassTheme.glassCard(
-                    this@MainActivity, isDark(), 14f,
-                    if (isDark()) "#66281C14" else "#FFF7ED"
-                )
-            }
-            exBox.addView(TextView(this).apply {
-                text = s.exampleEn
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(primaryText())
-            })
-            exBox.addView(TextView(this).apply {
-                text = s.exampleId
+            warnCard.addView(spaceH(4))
+            warnCard.addView(TextView(this).apply {
+                text = "Bagian ini menjelaskan kata kasar sebagai pengetahuan bahasa agar kamu paham film, lagu, dan percakapan asli."
                 textSize = 12f
                 setTextColor(secondaryText())
             })
-            card.addView(exBox)
-            card.addView(spaceH(6))
-            card.addView(TextView(this).apply {
-                text = "ℹ️ ${s.usageNote}"
-                textSize = 11f
-                setTextColor(secondaryText())
-            })
-            card.addView(spaceH(8))
-            card.addView(TextView(this).apply {
-                text = "✨ Tanya Tutor tentang '${s.term}'"
+            warnCard.addView(spaceH(8))
+            warnCard.addView(TextView(this).apply {
+                text = if (censorExplicit) "👁️ Tampilkan Kata Asli" else "🙈 Sensor Lagi"
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#7C3AED"))
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setTextColor(primaryText())
+                background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 12f)
                 setOnClickListener {
-                    db.setStat("pending_tutor_prompt", "Jelaskan penggunaan slang '${s.term}' (${s.meaning}) dan contoh kalimatnya.")
-                    activeTab = 4
+                    censorExplicit = !censorExplicit
                     renderScreen()
                 }
             })
-
-            pageContainer.addView(card)
-            pageContainer.addView(spaceH(10))
+            pageContainer.addView(warnCard)
+            pageContainer.addView(spaceH(12))
         }
+
+        val listHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        pageContainer.addView(listHolder)
+
+        fun maskWord(raw: String): String {
+            if (!censorExplicit || selectedSlangTab != "Umpatan 18+" || raw.length < 3) return raw
+            return raw.first() + "*".repeat(raw.length - 1)
+        }
+
+        fun populateSlangCards(filter: String) {
+            listHolder.removeAllViews()
+            val q = filter.trim().lowercase()
+            val dbMatches = db.searchDictionary(selectedSlangTab, 60).filter {
+                q.isEmpty() || it.english.lowercase().contains(q) || it.indonesian.lowercase().contains(q)
+            }
+            for (item in dbMatches) {
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(16), dp(14), dp(16), dp(14))
+                    background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 20f)
+                }
+                val topRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                topRow.addView(TextView(this).apply {
+                    text = maskWord(item.english)
+                    textSize = 20f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(primaryText())
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                topRow.addView(TextView(this).apply {
+                    text = "🔊"
+                    textSize = 18f
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                    background = LiquidGlassTheme.glassPill(this@MainActivity, "#22EA580C", "#44EA580C", 14f)
+                    setOnClickListener { speakEnglish(item.english) }
+                })
+                card.addView(topRow)
+                card.addView(spaceH(4))
+                card.addView(TextView(this).apply {
+                    text = "${item.category} • ${item.level}"
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#EA580C"))
+                })
+                card.addView(spaceH(6))
+                card.addView(TextView(this).apply {
+                    text = item.indonesian
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(primaryText())
+                })
+                card.addView(spaceH(8))
+                card.addView(TextView(this).apply {
+                    text = "✨ Tanya Tutor AI"
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(dp(12), dp(7), dp(12), dp(7))
+                    setTextColor(primaryText())
+                    background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 12f)
+                    setOnClickListener {
+                        db.setStat("pending_tutor_prompt", "Jelaskan arti, konteks, dan contoh kalimat dari slang/ungkapan '${item.english}' (${item.indonesian}).")
+                        activeTab = 4
+                        renderScreen()
+                    }
+                })
+                listHolder.addView(card)
+                listHolder.addView(spaceH(10))
+            }
+        }
+
+        searchEt.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                populateSlangCards(s?.toString() ?: "")
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        populateSlangCards("")
     }
 
     // ==================== TAB 2: GAME SERU ====================
@@ -1051,7 +1087,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         })
     }
 
-    // ==================== TAB 3: TRANSLATE & KAMUS 3.000++ KATA ====================
+    // ==================== TAB 3: TRANSLATE & KAMUS 100.000++ KATA ====================
     private fun renderTranslateTab() {
         pageContainer.addView(TextView(this).apply {
             text = "Kamus & Translate"
