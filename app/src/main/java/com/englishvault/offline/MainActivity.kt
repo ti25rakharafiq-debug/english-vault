@@ -846,7 +846,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 LiquidGlassTheme.attachSpringTouch(this)
                 setOnClickListener { onPlay() }
 
-                val top = LinearLayout(this).apply {
+                val top = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
