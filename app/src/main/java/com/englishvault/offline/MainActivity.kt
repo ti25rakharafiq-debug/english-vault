@@ -1,6 +1,7 @@
 package com.englishvault.offline
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -74,7 +75,39 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         rootLayout.addView(bottomNavBar)
         setContentView(rootLayout)
 
+        handleWidgetIntent(intent)
         renderScreen()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetIntent(intent)
+        renderScreen()
+    }
+
+    private fun handleWidgetIntent(incoming: Intent?) {
+        val action = incoming?.getStringExtra(WidgetSyncHelper.EXTRA_WIDGET_ACTION) ?: return
+        incoming.removeExtra(WidgetSyncHelper.EXTRA_WIDGET_ACTION)
+        when (action) {
+            WidgetSyncHelper.ACTION_SPEAK_WOTD -> {
+                val wotd = db.getWordOfTheDay()
+                activeTab = 0
+                rootLayout.postDelayed({ speakEnglish(wotd.english) }, 450L)
+            }
+            WidgetSyncHelper.ACTION_QUICK_QUIZ -> {
+                activeTab = 0
+                rootLayout.postDelayed({ openQuickQuizDialog() }, 250L)
+            }
+            WidgetSyncHelper.ACTION_OPEN_TRANSLATE -> {
+                activeTab = 3
+            }
+            WidgetSyncHelper.ACTION_OPEN_TUTOR -> {
+                val wotd = db.getWordOfTheDay()
+                db.setStat("pending_tutor_prompt", "Jelaskan arti kata '${wotd.english}' (${wotd.indonesian}) beserta contoh kalimatnya.")
+                activeTab = 4
+            }
+        }
     }
 
     override fun onInit(status: Int) {
@@ -117,6 +150,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         renderBottomNav()
+        WidgetSyncHelper.updateAllWidgets(this)
     }
 
     // ==================== TAB 0: BELAJAR ====================
