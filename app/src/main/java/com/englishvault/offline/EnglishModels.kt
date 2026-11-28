@@ -29,10 +29,23 @@ data class DailySituationPhrase(
     val indonesian: String
 )
 
+// >>> GRAMMAR_MODEL_V2_BEGIN
+data class GrammarPattern(
+    val sign: String,
+    val formula: String,
+    val examples: List<Pair<String, String>>,
+    val label: String = ""
+)
+
 data class GrammarTopic(
     val title: String,
     val level: String,
     val formula: String,
     val explanation: String,
-    val examples: List<Pair<String, String>>
+    val examples: List<Pair<String, String>>,
+    val patterns: List<GrammarPattern> = emptyList(),
+    val rules: List<String> = emptyList(),
+    val markers: List<String> = emptyList(),
+    val tips: List<String> = emptyList()
 )
+// <<< GRAMMAR_MODEL_V2_END

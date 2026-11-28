@@ -552,43 +552,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         })
         pageContainer.addView(spaceH(10))
 
-        for (topic in LearningContentBank.grammarTopics) {
-            val gCard = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 20f)
-                LiquidGlassTheme.attachSpringTouch(this)
-                setOnClickListener { openGrammarDetailDialog(topic) }
-            }
-            val top = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            top.addView(TextView(this).apply {
-                text = topic.title
-                textSize = 15f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(primaryText())
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            top.addView(TextView(this).apply {
-                text = topic.level
-                textSize = 11f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(dp(8), dp(3), dp(8), dp(3))
-                setTextColor(Color.parseColor("#059669"))
-                background = LiquidGlassTheme.glassPill(this@MainActivity, "#2210B981", "#4410B981", 10f)
-            })
-            gCard.addView(top)
-            gCard.addView(spaceH(4))
-            gCard.addView(TextView(this).apply {
-                text = topic.formula
-                textSize = 12f
-                setTextColor(secondaryText())
-            })
-            pageContainer.addView(gCard)
-            pageContainer.addView(spaceH(10))
-        }
+        renderGrammarCards(pageContainer)
     }
 
     private fun buildCategoryCard(category: String, total: Int, mastered: Int): View {
@@ -934,19 +898,430 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         showCard()
     }
 
-    private fun openGrammarDetailDialog(topic: GrammarTopic) {
-        val exText = topic.examples.joinToString("\n\n") { (en, id) -> "• $en\n  $id" }
-        AlertDialog.Builder(this)
-            .setTitle("${topic.title} (${topic.level})")
-            .setMessage("Rumus:\n${topic.formula}\n\nPenjelasan:\n${topic.explanation}\n\nContoh:\n$exText")
-            .setPositiveButton("Dengar Contoh 1") { _, _ ->
-                if (topic.examples.isNotEmpty()) speakEnglish(topic.examples[0].first)
-                db.addXpAndCheckStreak(10)
-                renderScreen()
-            }
-            .setNegativeButton("Tutup", null)
-            .show()
+    // >>> GRAMMAR_UI_V2_BEGIN
+    private var grammarLevelFilter: String = "Semua"
+    private val GV_MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val GV_WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+    private fun gvBox(fill: Int, stroke: Int, radiusDp: Int, strokeDp: Int = 1): android.graphics.drawable.GradientDrawable {
+        val g = android.graphics.drawable.GradientDrawable()
+        g.shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+        g.cornerRadius = dp(radiusDp).toFloat()
+        g.setColor(fill)
+        if (strokeDp > 0) g.setStroke(dp(strokeDp), stroke)
+        return g
     }
+
+    private fun gvText(text: String, sizeSp: Float, color: Int, bold: Boolean = false): TextView {
+        val tv = TextView(this)
+        tv.text = text
+        tv.textSize = sizeSp
+        tv.setTextColor(color)
+        if (bold) tv.setTypeface(null, Typeface.BOLD)
+        tv.setLineSpacing(0f, 1.15f)
+        return tv
+    }
+
+    private fun gvLp(w: Int, h: Int, top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0): LinearLayout.LayoutParams {
+        val lp = LinearLayout.LayoutParams(w, h)
+        lp.setMargins(dp(left), dp(top), dp(right), dp(bottom))
+        return lp
+    }
+
+    private fun gvCircleLabel(text: String, bg: Int, fg: Int, sizeDp: Int, textSp: Float): TextView {
+        val tv = TextView(this)
+        tv.text = text
+        tv.gravity = Gravity.CENTER
+        tv.textSize = textSp
+        tv.maxLines = 1
+        tv.includeFontPadding = false
+        tv.setTypeface(null, Typeface.BOLD)
+        tv.setTextColor(fg)
+        tv.background = gvBox(bg, bg, sizeDp / 2, 0)
+        return tv
+    }
+
+    private fun gvChipFlow(items: List<String>, p: GrammarPalette, maxWidthPx: Int): LinearLayout {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        var row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        var used = 0
+        val gap = dp(8)
+        for (w in items) {
+            val chip = gvText(w, 13f, p.accentText, true)
+            chip.setPadding(dp(12), dp(6), dp(12), dp(6))
+            chip.background = gvBox(p.accentSoft, p.cardStroke, 14)
+            chip.measure(
+                android.view.View.MeasureSpec.UNSPECIFIED,
+                android.view.View.MeasureSpec.UNSPECIFIED
+            )
+            val cw = chip.measuredWidth + gap
+            if (used > 0 && used + cw > maxWidthPx) {
+                col.addView(row)
+                row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                used = 0
+            }
+            row.addView(chip, gvLp(GV_WRAP, GV_WRAP, bottom = 8, right = 8))
+            used += cw
+        }
+        col.addView(row)
+        return col
+    }
+
+    private fun renderGrammarCards(container: ViewGroup) {
+        val p = GrammarPalette.of(isDark())
+        val topics = LearningContentBank.grammarTopics
+        val holder = LinearLayout(this)
+        holder.orientation = LinearLayout.VERTICAL
+        container.addView(holder)
+
+        fun build() {
+            holder.removeAllViews()
+            val levels = listOf("Semua") + topics.map { it.level }.distinct().sorted()
+            if (!levels.contains(grammarLevelFilter)) grammarLevelFilter = "Semua"
+            val shown = if (grammarLevelFilter == "Semua") topics else topics.filter { it.level == grammarLevelFilter }
+
+            holder.addView(gvText("📚 Materi Grammar", 20f, primaryText(), true))
+            holder.addView(gvText("${shown.size} topik • ketuk kartu untuk rumus, contoh & audio", 12.5f, secondaryText()))
+            holder.addView(spaceH(10))
+
+            val chipScroll = android.widget.HorizontalScrollView(this)
+            chipScroll.isHorizontalScrollBarEnabled = false
+            val chipRow = LinearLayout(this)
+            chipRow.orientation = LinearLayout.HORIZONTAL
+            for (lv in levels) {
+                val sel = lv == grammarLevelFilter
+                val chip = gvText(if (lv == "Semua") "Semua" else "Level " + lv, 12.5f, if (sel) p.onColor else p.textPrimary, true)
+                chip.setPadding(dp(14), dp(7), dp(14), dp(7))
+                chip.background = gvBox(if (sel) p.accent else p.card, if (sel) p.accent else p.cardStroke, 18)
+                chip.setOnClickListener {
+                    grammarLevelFilter = lv
+                    build()
+                }
+                chipRow.addView(chip, gvLp(GV_WRAP, GV_WRAP, right = 8))
+            }
+            chipScroll.addView(chipRow)
+            holder.addView(chipScroll)
+            holder.addView(spaceH(12))
+
+            for (topic in shown) {
+                val number = topics.indexOf(topic) + 1
+                val card = LinearLayout(this)
+                card.orientation = LinearLayout.HORIZONTAL
+                card.gravity = Gravity.CENTER_VERTICAL
+                card.setPadding(dp(14), dp(13), dp(12), dp(13))
+                card.background = gvBox(p.card, p.cardStroke, 18)
+
+                card.addView(
+                    gvCircleLabel(number.toString(), p.accentSoft, p.accentText, 40, 15f),
+                    gvLp(dp(40), dp(40), right = 12)
+                )
+
+                val textCol = LinearLayout(this)
+                textCol.orientation = LinearLayout.VERTICAL
+                textCol.addView(gvText(topic.title, 16.5f, p.textPrimary, true))
+                val f = gvText(topic.formula, 12.5f, p.textSecondary)
+                f.maxLines = 2
+                f.ellipsize = android.text.TextUtils.TruncateAt.END
+                textCol.addView(f)
+                card.addView(textCol, LinearLayout.LayoutParams(0, GV_WRAP, 1f))
+
+                val side = LinearLayout(this)
+                side.orientation = LinearLayout.VERTICAL
+                side.gravity = Gravity.CENTER_HORIZONTAL
+                val lvChip = gvText(topic.level, 11.5f, p.levelText(topic.level), true)
+                lvChip.setPadding(dp(10), dp(3), dp(10), dp(3))
+                lvChip.background = gvBox(p.levelFill(topic.level), p.levelFill(topic.level), 10, 0)
+                side.addView(lvChip)
+                side.addView(gvText("›", 22f, p.accentText, true))
+                card.addView(side, gvLp(GV_WRAP, GV_WRAP, left = 8))
+
+                LiquidGlassTheme.attachSpringTouch(card)
+                card.setOnClickListener { openGrammarDetailDialog(topic) }
+                holder.addView(card, gvLp(GV_MATCH, GV_WRAP, bottom = 10))
+            }
+        }
+        build()
+    }
+
+    private fun openGrammarDetailDialog(topic: GrammarTopic) {
+        val p = GrammarPalette.of(isDark())
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val patterns: List<GrammarPattern> =
+            if (topic.patterns.isNotEmpty()) topic.patterns
+            else listOf(GrammarPattern("•", topic.formula, topic.examples, "Contoh Kalimat"))
+
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+
+        val topR = dp(26).toFloat()
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        val rootBg = android.graphics.drawable.GradientDrawable()
+        rootBg.setColor(p.sheetBg)
+        rootBg.setCornerRadii(floatArrayOf(topR, topR, topR, topR, 0f, 0f, 0f, 0f))
+        root.background = rootBg
+
+        // ---------- Header hijau lembut ----------
+        val header = LinearLayout(this)
+        header.orientation = LinearLayout.VERTICAL
+        header.setPadding(dp(20), dp(10), dp(14), dp(16))
+        val headerBg = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(p.headerStart, p.headerEnd)
+        )
+        headerBg.setCornerRadii(floatArrayOf(topR, topR, topR, topR, 0f, 0f, 0f, 0f))
+        header.background = headerBg
+
+        val handle = android.view.View(this)
+        handle.background = gvBox(p.headerText, p.headerText, 3, 0)
+        handle.alpha = 0.35f
+        val handleLp = LinearLayout.LayoutParams(dp(40), dp(4))
+        handleLp.gravity = Gravity.CENTER_HORIZONTAL
+        handleLp.bottomMargin = dp(10)
+        header.addView(handle, handleLp)
+
+        val topRow = LinearLayout(this)
+        topRow.orientation = LinearLayout.HORIZONTAL
+        topRow.gravity = Gravity.CENTER_VERTICAL
+        val titleBlock = LinearLayout(this)
+        titleBlock.orientation = LinearLayout.VERTICAL
+        val kicker = gvText("MATERI GRAMMAR", 11f, p.headerSub, true)
+        kicker.letterSpacing = 0.1f
+        titleBlock.addView(kicker)
+        titleBlock.addView(gvText(topic.title, 24f, p.headerText, true))
+        topRow.addView(titleBlock, LinearLayout.LayoutParams(0, GV_WRAP, 1f))
+
+        val closeBtn = TextView(this)
+        closeBtn.text = "✕"
+        closeBtn.textSize = 16f
+        closeBtn.gravity = Gravity.CENTER
+        closeBtn.setTypeface(null, Typeface.BOLD)
+        closeBtn.setTextColor(p.headerText)
+        closeBtn.background = gvBox(p.card, p.cardStroke, 19)
+        closeBtn.setOnClickListener { dlg.dismiss() }
+        topRow.addView(closeBtn, gvLp(dp(38), dp(38), left = 10))
+        header.addView(topRow)
+
+        val metaRow = LinearLayout(this)
+        metaRow.orientation = LinearLayout.HORIZONTAL
+        metaRow.gravity = Gravity.CENTER_VERTICAL
+        val lvChip = gvText("Level " + topic.level, 12f, p.levelText(topic.level), true)
+        lvChip.setPadding(dp(12), dp(4), dp(12), dp(4))
+        lvChip.background = gvBox(p.levelFill(topic.level), p.levelText(topic.level), 12, 1)
+        metaRow.addView(lvChip)
+        val exCount = patterns.flatMap { it.examples }.size
+        metaRow.addView(gvText("📖 " + exCount + " contoh  •  🔊 audio tiap contoh", 12f, p.headerSub, true), gvLp(GV_WRAP, GV_WRAP, left = 10))
+        header.addView(metaRow, gvLp(GV_MATCH, GV_WRAP, top = 10))
+
+        // ---------- Body ----------
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+        body.setPadding(dp(16), dp(16), dp(16), dp(24))
+        val scroll = android.widget.ScrollView(this)
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(body)
+
+        fun addSimpleCard(titleText: String, fill: Int, stroke: Int, titleColor: Int): LinearLayout {
+            val c = LinearLayout(this)
+            c.orientation = LinearLayout.VERTICAL
+            c.setPadding(dp(16), dp(14), dp(16), dp(14))
+            c.background = gvBox(fill, stroke, 20)
+            c.addView(gvText(titleText, 15f, titleColor, true))
+            c.addView(spaceH(8))
+            body.addView(c)
+            body.addView(spaceH(12))
+            return c
+        }
+
+        // Konsep singkat
+        val concept = addSimpleCard("💡 Konsep singkat", p.card, p.cardStroke, p.accentText)
+        concept.addView(gvText(topic.explanation, 15.5f, p.textPrimary))
+
+        // Rumus inti
+        val hero = LinearLayout(this)
+        hero.orientation = LinearLayout.VERTICAL
+        hero.setPadding(dp(16), dp(14), dp(16), dp(14))
+        hero.background = gvBox(p.accentSoft, p.accent, 20, 2)
+        hero.addView(gvText("🧩 Rumus inti", 13f, p.accentText, true))
+        hero.addView(spaceH(6))
+        hero.addView(gvText(topic.formula, 17f, p.textPrimary, true))
+        body.addView(hero)
+        body.addView(spaceH(18))
+
+        body.addView(gvText("✍️ Pola kalimat & contoh", 17f, p.textPrimary, true))
+        body.addView(spaceH(10))
+
+        fun addPatternCard(pt: GrammarPattern) {
+            val fill: Int
+            val stroke: Int
+            val labelColor: Int
+            when (pt.sign) {
+                "+" -> {
+                    fill = p.posFill
+                    stroke = p.posStroke
+                    labelColor = p.posLabel
+                }
+                "-" -> {
+                    fill = p.negFill
+                    stroke = p.negStroke
+                    labelColor = p.negLabel
+                }
+                "?" -> {
+                    fill = p.askFill
+                    stroke = p.askStroke
+                    labelColor = p.askLabel
+                }
+                else -> {
+                    fill = p.accentSoft
+                    stroke = p.cardStroke
+                    labelColor = p.accentText
+                }
+            }
+            val title = if (pt.label.isNotEmpty()) pt.label else when (pt.sign) {
+                "+" -> "Kalimat Positif (+)"
+                "-" -> "Kalimat Negatif (-)"
+                "?" -> "Kalimat Tanya (?)"
+                else -> "Contoh Kalimat"
+            }
+            val badge = if (pt.sign == "-") "−" else pt.sign
+
+            val card = LinearLayout(this)
+            card.orientation = LinearLayout.VERTICAL
+            card.setPadding(dp(14), dp(14), dp(14), dp(14))
+            card.background = gvBox(fill, stroke, 20)
+
+            val head = LinearLayout(this)
+            head.orientation = LinearLayout.HORIZONTAL
+            head.gravity = Gravity.CENTER_VERTICAL
+            head.addView(
+                gvCircleLabel(badge, labelColor, p.onColor, 32, if (badge.length > 1) 11f else 17f),
+                gvLp(dp(32), dp(32), right = 10)
+            )
+            head.addView(gvText(title, 15.5f, labelColor, true), LinearLayout.LayoutParams(0, GV_WRAP, 1f))
+            card.addView(head)
+            card.addView(spaceH(10))
+
+            val formulaBox = LinearLayout(this)
+            formulaBox.orientation = LinearLayout.VERTICAL
+            formulaBox.setPadding(dp(12), dp(10), dp(12), dp(10))
+            formulaBox.background = gvBox(p.card, stroke, 14)
+            formulaBox.addView(gvText("RUMUS", 10.5f, labelColor, true))
+            formulaBox.addView(gvText(pt.formula, 15.5f, p.textPrimary, true))
+            card.addView(formulaBox)
+
+            for ((en, idn) in pt.examples) {
+                card.addView(spaceH(8))
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(dp(12), dp(10), dp(8), dp(10))
+                row.background = gvBox(p.card, stroke, 14)
+
+                val col = LinearLayout(this)
+                col.orientation = LinearLayout.VERTICAL
+                col.addView(gvText(en, 15.5f, p.textPrimary, true))
+                col.addView(gvText(idn, 13.5f, p.textSecondary))
+                row.addView(col, LinearLayout.LayoutParams(0, GV_WRAP, 1f))
+
+                val audio = TextView(this)
+                audio.text = "🔊"
+                audio.textSize = 17f
+                audio.gravity = Gravity.CENTER
+                audio.background = gvBox(fill, labelColor, 20, 2)
+                audio.setOnClickListener { speakEnglish(en) }
+                row.addView(audio, gvLp(dp(40), dp(40), left = 8))
+                card.addView(row)
+            }
+            body.addView(card)
+            body.addView(spaceH(12))
+        }
+        for (pt in patterns) addPatternCard(pt)
+
+        // Aturan penting
+        if (topic.rules.isNotEmpty()) {
+            val c = addSimpleCard("📌 Aturan penting", p.card, p.cardStroke, p.accentText)
+            topic.rules.forEachIndexed { i, r ->
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.addView(
+                    gvCircleLabel((i + 1).toString(), p.accent, p.onColor, 24, 12f),
+                    gvLp(dp(24), dp(24), top = 1, right = 10)
+                )
+                row.addView(gvText(r, 14.5f, p.textPrimary), LinearLayout.LayoutParams(0, GV_WRAP, 1f))
+                c.addView(row, gvLp(GV_MATCH, GV_WRAP, bottom = 10))
+            }
+        }
+
+        // Kata penanda
+        if (topic.markers.isNotEmpty()) {
+            val c = addSimpleCard("🔑 Kata penanda", p.card, p.cardStroke, p.accentText)
+            c.addView(gvChipFlow(topic.markers, p, screenW - dp(72)))
+        }
+
+        // Tips cepat
+        if (topic.tips.isNotEmpty()) {
+            val c = addSimpleCard("✨ Tips cepat", p.tipFill, p.tipStroke, p.tipLabel)
+            for (t in topic.tips) {
+                c.addView(gvText("•  " + t, 14.5f, p.textPrimary), gvLp(GV_MATCH, GV_WRAP, bottom = 8))
+            }
+        }
+
+        // ---------- Footer ----------
+        val allEn = patterns.flatMap { it.examples }.joinToString(". ") { it.first }.take(480)
+        val footer = LinearLayout(this)
+        footer.orientation = LinearLayout.HORIZONTAL
+        footer.gravity = Gravity.CENTER_VERTICAL
+        footer.setPadding(dp(16), dp(10), dp(16), dp(14))
+        footer.setBackgroundColor(p.card)
+
+        val listenAll = TextView(this)
+        listenAll.text = "🔊 Dengar semua contoh"
+        listenAll.textSize = 13.5f
+        listenAll.gravity = Gravity.CENTER
+        listenAll.setTypeface(null, Typeface.BOLD)
+        listenAll.setPadding(dp(12), dp(12), dp(12), dp(12))
+        listenAll.setTextColor(p.accentText)
+        listenAll.background = gvBox(p.accentSoft, p.cardStroke, 16)
+        listenAll.setOnClickListener { speakEnglish(allEn) }
+        footer.addView(listenAll, LinearLayout.LayoutParams(0, GV_WRAP, 1f))
+
+        val doneBtn = TextView(this)
+        doneBtn.text = "Selesai"
+        doneBtn.textSize = 14f
+        doneBtn.gravity = Gravity.CENTER
+        doneBtn.setTypeface(null, Typeface.BOLD)
+        doneBtn.setPadding(dp(12), dp(12), dp(12), dp(12))
+        doneBtn.setTextColor(p.onColor)
+        doneBtn.background = gvBox(p.accent, p.accent, 16, 0)
+        doneBtn.setOnClickListener { dlg.dismiss() }
+        val doneLp = LinearLayout.LayoutParams(0, GV_WRAP, 1f)
+        doneLp.leftMargin = dp(10)
+        footer.addView(doneBtn, doneLp)
+
+        val divider = android.view.View(this)
+        divider.setBackgroundColor(p.cardStroke)
+
+        root.addView(header)
+        root.addView(scroll, LinearLayout.LayoutParams(GV_MATCH, 0, 1f))
+        root.addView(divider, LinearLayout.LayoutParams(GV_MATCH, dp(1)))
+        root.addView(footer)
+
+        dlg.setContentView(root)
+        dlg.setCanceledOnTouchOutside(true)
+        val w = dlg.window
+        if (w != null) {
+            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            w.setLayout(GV_MATCH, (screenH * 0.92f).toInt())
+            w.setGravity(Gravity.BOTTOM)
+            w.setDimAmount(0.55f)
+        }
+        dlg.show()
+    }
+    // <<< GRAMMAR_UI_V2_END
 
     // ==================== TAB 1: SLANG & BAHASA ASLI ====================
     private var selectedSlangTab = "Slang US"
