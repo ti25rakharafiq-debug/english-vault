@@ -18,7 +18,7 @@ import java.util.Locale
 
 object MiniGamesEngine {
 
-    // ==================== GAME 1: FLAPPY WORD ====================
+    // ==================== GAME 1: FLAPPY WORD (2D CANVAS ARCADE) ====================
     fun launchFlappyWord(
         ctx: Context,
         db: EnglishLexiconDb,
@@ -27,181 +27,50 @@ object MiniGamesEngine {
         speakFn: (String) -> Unit,
         onFinished: () -> Unit
     ) {
-        val pool = db.getVocabForDifficulty(difficultyMode, 25)
-        val distractorsPool = db.searchDictionary("", 90).map { it.indonesian }.distinct()
+        val pool = db.getVocabForDifficulty(difficultyMode, 40)
+        val distractorsPool = db.searchDictionary("", 120).map { it.indonesian }.distinct()
         if (pool.size < 5) return
 
-        var score = 0
-        var lives = 4
-        var birdLane = 1 // 0=Atas, 1=Tengah, 2=Bawah
-        var pipeStep = 5 // Posisi horizontal pipa (5 -> 0)
-        var currentTarget = pool.random()
-        var laneWords = listOf("", "", "")
-        var correctLane = 1
-        var running = true
-
-        fun generateWave() {
-            currentTarget = pool.random()
-            correctLane = (0..2).random()
-            val wrong = distractorsPool.filter { it != currentTarget.indonesian }.shuffled().take(2)
-            var wIdx = 0
-            laneWords = (0..2).map { lane ->
-                if (lane == correctLane) currentTarget.indonesian else wrong[wIdx++]
-            }
-            pipeStep = 5
-        }
-        generateWave()
-
         val dp = { v: Int -> LiquidGlassTheme.dp(ctx, v) }
-        val textCol = if (dark) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A")
-
-        val box = LinearLayout(ctx).apply {
+        val container = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(14))
         }
 
-        val statusTv = TextView(ctx).apply {
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(textCol)
-        }
-        val promptTv = TextView(ctx).apply {
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            setTextColor(Color.parseColor("#0284C7"))
-            background = LiquidGlassTheme.glassPill(ctx, "#220284C7", "#440284C7", 14f)
-            setOnClickListener { speakFn(currentTarget.english) }
-        }
-        val arenaBox = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = LiquidGlassTheme.heroGlassCard(ctx, dark, 18f)
-        }
-
-        val laneViews = (0..2).map { lane ->
-            TextView(ctx).apply {
-                textSize = 14f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                setTextColor(textCol)
-                setOnClickListener {
-                    birdLane = lane
-                }
+        lateinit var dlg: AlertDialog
+        val arcadeView = FlappyArcadeView(
+            context = ctx,
+            pool = pool,
+            distractorsPool = distractorsPool,
+            difficultyMode = difficultyMode,
+            dark = dark,
+            onSpeakWord = { speakFn(it) },
+            onWordMastered = { wordId -> db.setMastered(wordId, true) },
+            onGameOver = { finalScore ->
+                val best = db.getStat("flappy_best", "0").toIntOrNull() ?: 0
+                if (finalScore > best) db.setStat("flappy_best", finalScore.toString())
+                if (finalScore > 0) db.addXpAndCheckStreak(finalScore)
+                if (dlg.isShowing) dlg.dismiss()
+                Toast.makeText(ctx, "Game Over! Skor Flappy Word: $finalScore", Toast.LENGTH_LONG).show()
+                onFinished()
             }
+        ).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(460))
         }
-        laneViews.forEachIndexed { i, tv ->
-            arenaBox.addView(tv)
-            if (i < 2) {
-                arenaBox.addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)) })
+
+        container.addView(arcadeView)
+
+        dlg = AlertDialog.Builder(ctx)
+            .setTitle("🐤 Flappy Word Arcade (Ketuk layar untuk terbang)")
+            .setView(container)
+            .setNegativeButton("Keluar") { _, _ ->
+                arcadeView.stopGame()
+                onFinished()
             }
-        }
-
-        val controlRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        val upBtn = TextView(ctx).apply {
-            text = "⬆️ Naik"
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setTextColor(textCol)
-            background = LiquidGlassTheme.glassCard(ctx, dark, 14f)
-            setOnClickListener { if (birdLane > 0) birdLane-- }
-        }
-        val downBtn = TextView(ctx).apply {
-            text = "⬇️ Turun"
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setTextColor(textCol)
-            background = LiquidGlassTheme.glassCard(ctx, dark, 14f)
-            setOnClickListener { if (birdLane < 2) birdLane++ }
-        }
-        controlRow.addView(upBtn)
-        controlRow.addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(dp(10), 1) })
-        controlRow.addView(downBtn)
-
-        box.addView(statusTv)
-        box.addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(1, dp(8)) })
-        box.addView(promptTv)
-        box.addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(1, dp(10)) })
-        box.addView(arenaBox)
-        box.addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(1, dp(10)) })
-        box.addView(controlRow)
-
-        val dlg = AlertDialog.Builder(ctx)
-            .setTitle("🐤 Flappy Word")
-            .setView(box)
-            .setNegativeButton("Keluar") { _, _ -> running = false }
             .create()
         dlg.setOnDismissListener {
-            running = false
-            val best = db.getStat("flappy_best", "0").toIntOrNull() ?: 0
-            if (score > best) db.setStat("flappy_best", score.toString())
-            if (score > 0) db.addXpAndCheckStreak(score * 5)
-            onFinished()
+            arcadeView.stopGame()
         }
-
-        val handler = Handler(Looper.getMainLooper())
-        val tickMs = when (difficultyMode) {
-            0 -> 950L
-            1 -> 800L
-            2 -> 680L
-            3 -> 560L
-            else -> 460L
-        }
-
-        fun renderArena() {
-            val hearts = "❤️".repeat(lives.coerceAtLeast(0))
-            statusTv.text = "Skor: $score   •   Nyawa: $hearts"
-            promptTv.text = "🔊 ${currentTarget.english}"
-            val dots = "· ".repeat(pipeStep.coerceAtLeast(0))
-            for (i in 0..2) {
-                val birdIcon = if (i == birdLane) "🐤 " else "      "
-                laneViews[i].text = "$birdIcon$dots[ ${laneWords[i]} ]"
-                laneViews[i].background = if (i == birdLane) {
-                    LiquidGlassTheme.glassPill(ctx, "#3334D399", "#10B981", 12f)
-                } else {
-                    LiquidGlassTheme.glassCard(ctx, dark, 12f)
-                }
-            }
-        }
-
-        val loop = object : Runnable {
-            override fun run() {
-                if (!running) return
-                pipeStep--
-                if (pipeStep < 0) {
-                    if (birdLane == correctLane) {
-                        score += 5
-                        db.setMastered(currentTarget.id, true)
-                    } else {
-                        lives--
-                        Toast.makeText(ctx, "Salah jalur! Arti '${currentTarget.english}' = ${currentTarget.indonesian}", Toast.LENGTH_SHORT).show()
-                    }
-                    if (lives <= 0) {
-                        running = false
-                        dlg.dismiss()
-                        Toast.makeText(ctx, "Game Over! Skor Flappy Word: $score", Toast.LENGTH_LONG).show()
-                        return
-                    }
-                    generateWave()
-                }
-                renderArena()
-                handler.postDelayed(this, tickMs)
-            }
-        }
-
-        renderArena()
         dlg.show()
-        handler.postDelayed(loop, tickMs)
     }
 
     // ==================== GAME 2: VOCAB TIC-TAC-TOE ====================

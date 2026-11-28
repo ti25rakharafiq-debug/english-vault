@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.util.Calendar
 import java.util.Locale
 
-class EnglishLexiconDb(context: Context) : SQLiteOpenHelper(context, "english_vault_3k.db", null, 1) {
+class EnglishLexiconDb(private val appContext: Context) : SQLiteOpenHelper(appContext, "english_vault_full.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -36,7 +36,11 @@ class EnglishLexiconDb(context: Context) : SQLiteOpenHelper(context, "english_va
         seed3000PlusVocabulary(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        db.execSQL("DROP TABLE IF EXISTS vocab")
+        db.execSQL("DROP TABLE IF EXISTS stats")
+        onCreate(db)
+    }
 
     fun getStat(key: String, defaultVal: String): String {
         readableDatabase.rawQuery("SELECT value FROM stats WHERE key = ?", arrayOf(key)).use { c ->
@@ -657,6 +661,17 @@ class EnglishLexiconDb(context: Context) : SQLiteOpenHelper(context, "english_va
                     addWord(en, id, cat, lvl, "phrase")
                 }
             }
+
+            try {
+                appContext.assets.open("lexicon_en_id.tsv").bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines.forEach { line ->
+                        val p = line.split("\t")
+                        if (p.size >= 5) {
+                            addWord(p[0], p[1], p[2], p[3], p[4])
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
 
             db.setTransactionSuccessful()
         } finally {
