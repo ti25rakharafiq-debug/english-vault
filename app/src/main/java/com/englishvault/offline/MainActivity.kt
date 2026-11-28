@@ -1804,6 +1804,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         ) {
             MiniGamesEngine.launchWordChainGame(this, db, isDark(), { speakEnglish(it) }) { renderScreen() }
         })
+        evAddMiniGameCards(this, pageContainer, isDark(), { w -> speakEnglish(w) }, { xp -> db.addXpAndCheckStreak(xp) })
     }
 
     // ==================== TAB 3: TRANSLATE & KAMUS 100.000++ KATA ====================
