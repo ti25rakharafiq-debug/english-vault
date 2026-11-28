@@ -1,10 +1,10 @@
 package com.englishvault.offline
 
+import kotlin.math.abs
 import kotlin.random.Random
 
 /** Pembersih kosakata dan pembuat soal. Kotlin murni, tanpa dependensi Android. */
 object LessonSanitizer {
-
     data class Source(
         val id: Int,
         val english: String,
@@ -34,6 +34,7 @@ object LessonSanitizer {
     private val bracketRegex = Regex("\\([^)]*\\)|\\[[^\\]]*\\]")
     private val tripleRegex = Regex("([a-z])\\1\\1")
     private val spaceBeforeMark = Regex("\\s+([,.!?;:])")
+    private val junkRegex = Regex("[{}|\\\\<>=_#@*~^]|https?://")
 
     // Kata berakhiran "ch" yang jamaknya memang hanya ditambah "s".
     private val plainChWords = setOf(
@@ -46,6 +47,12 @@ object LessonSanitizer {
         "house", "water", "morning", "teacher", "window",
         "market", "garden", "friend", "letter", "river"
     )
+
+    private val fallbackMeanings = listOf(
+        "rumah", "air", "jalan", "teman", "pagi",
+        "buku", "meja", "sekolah", "pasar", "sungai"
+    )
+
     private val fallbackChips = listOf(
         "sangat", "sedang", "kemarin", "bersama", "sudah", "akan",
         "belum", "juga", "hanya", "besok", "mereka", "kami"
@@ -73,6 +80,7 @@ object LessonSanitizer {
         // Aturan di bawah hanya berlaku jika cocok dengan kata utama soal.
         if (stemLower != head) return word
         if (stemLower.endsWith("ch") && stemLower !in plainChWords) return stem + es
+
         val consonantY = stemLower.length >= 3 && stemLower.endsWith("y") &&
             stemLower[stemLower.length - 2] !in "aeiou"
         if (consonantY && stemLower !in plainYWords && word.first().isLowerCase()) {
@@ -106,10 +114,15 @@ object LessonSanitizer {
             .substringBefore(";")
             .substringBefore("/")
             .split(",")
-            .map { it.trim().replace(spaceRegex, " ") }
-            .filter { it.isNotEmpty() }
+            .map { it.trim().trim('.', ' ', '-', ':').replace(spaceRegex, " ") }
+            .filter { it.isNotEmpty() && it.length <= 40 }
             .distinctBy { it.lowercase() }
+            .take(4)
             .joinToString(", ")
+
+    /** Arti singkat (maksimal 2 bagian) untuk dipakai sebagai opsi jawaban. */
+    fun shortMeaning(indonesian: String): String =
+        cleanMeaning(indonesian).split(", ").filter { it.isNotEmpty() }.take(2).joinToString(", ")
 
     private fun meaningKeys(indonesian: String): Set<String> =
         indonesian.replace(bracketRegex, " ")
@@ -118,10 +131,46 @@ object LessonSanitizer {
             .filter { it.isNotEmpty() }
             .toSet()
 
+    private fun partKeys(text: String): Set<String> =
+        text.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+
+    /** Selisih satu huruf atau kurang dianggap hampir kembar (misal typo). */
+    private fun nearDuplicate(a: String, b: String): Boolean {
+        val x = a.lowercase()
+        val y = b.lowercase()
+        if (x == y) return true
+        if (abs(x.length - y.length) > 1) return false
+        var i = 0
+        var j = 0
+        var edits = 0
+        while (i < x.length && j < y.length) {
+            if (x[i] == y[j]) {
+                i++
+                j++
+                continue
+            }
+            edits++
+            if (edits > 1) return false
+            when {
+                x.length > y.length -> i++
+                x.length < y.length -> j++
+                else -> {
+                    i++
+                    j++
+                }
+            }
+        }
+        edits += (x.length - i) + (y.length - j)
+        return edits <= 1
+    }
+
     fun isUsable(english: String, indonesian: String): Boolean {
         if (english.contains("<") || indonesian.contains("<")) return false
+        if (junkRegex.containsMatchIn(english) || junkRegex.containsMatchIn(indonesian)) return false
         val head = cleanHeadword(english)
-        if (head.length !in 2..22 || cleanMeaning(indonesian).isEmpty()) return false
+        val meaning = cleanMeaning(indonesian)
+        if (head.length !in 2..22 || meaning.isEmpty()) return false
+        if (tripleRegex.containsMatchIn(meaning.lowercase())) return false
         val tokens = head.split(" ")
         if (tokens.zipWithNext().any { (a, b) -> a.equals(b, ignoreCase = true) }) return false
         return tokens.all { it.equals("a", ignoreCase = true) || it == "I" || isCleanWord(it) }
@@ -132,8 +181,40 @@ object LessonSanitizer {
             .filter { !it.contains(" ") && isCleanWord(it) }
             .distinctBy { stemKey(it) }
 
+    /**
+     * Opsi arti Indonesia untuk kuis: jawaban benar + pengecoh yang bersih,
+     * tidak kembar, tidak bersinonim dengan jawaban, dan tidak typo.
+     */
+    fun meaningOptions(
+        correctRaw: String,
+        poolRaw: List<String>,
+        distractorCount: Int = 2,
+        random: Random = Random.Default
+    ): List<String> {
+        val correct = shortMeaning(correctRaw)
+        val correctKeys = partKeys(correct) + meaningKeys(correctRaw)
+        val used = mutableListOf(correct.lowercase())
+        val picked = mutableListOf<String>()
+        val candidates = poolRaw
+            .filter { !it.contains("<") && !junkRegex.containsMatchIn(it) }
+            .map { shortMeaning(it) }
+            .filter { it.isNotEmpty() && it.length <= 36 && !tripleRegex.containsMatchIn(it.lowercase()) }
+            .distinctBy { it.lowercase() }
+            .shuffled(random) + fallbackMeanings.shuffled(random)
+        for (candidate in candidates) {
+            if (picked.size == distractorCount) break
+            val keys = partKeys(candidate)
+            if (keys.any { it in correctKeys }) continue
+            if (used.any { nearDuplicate(it, candidate) }) continue
+            if (picked.any { p -> partKeys(p).any { it in keys } }) continue
+            picked.add(candidate)
+            used.add(candidate.lowercase())
+        }
+        return (picked + correct).shuffled(random)
+    }
+
     private fun tidySentence(text: String): String {
-        if (text.contains("<")) return ""
+        if (text.contains("<") || junkRegex.containsMatchIn(text)) return ""
         return text.trim().replace(spaceRegex, " ").replace(spaceBeforeMark, "$1")
     }
 
@@ -147,11 +228,9 @@ object LessonSanitizer {
             .map { it.copy(english = cleanHeadword(it.english)) }
             .distinctBy { stemKey(it.english) }
         if (clean.isEmpty()) return emptyList()
-
         val optionPool = cleanOptionWords(clean.map { it.english })
         val unused = clean.toMutableList()
         val drafts = mutableListOf<Draft>()
-
         for (i in 0 until count) {
             if (unused.isEmpty()) unused.addAll(clean)
             var chosen: Draft? = null
@@ -192,7 +271,9 @@ object LessonSanitizer {
         val distractors = mutableListOf<String>()
         for (word in optionPool.shuffled(random) + fallbackWords.shuffled(random)) {
             if (distractors.size == DISTRACTOR_COUNT) break
-            if (!used.add(stemKey(word))) continue
+            if (stemKey(word) in used) continue
+            if (nearDuplicate(word, answer) || distractors.any { nearDuplicate(it, word) }) continue
+            used.add(stemKey(word))
             distractors.add(
                 if (capital) word.replaceFirstChar { it.uppercaseChar() }
                 else word.replaceFirstChar { it.lowercaseChar() }
@@ -234,7 +315,6 @@ object LessonSanitizer {
             }
             ?: return null
         if (!isCleanWord(target)) return null
-
         val blanked = wordRegex.replace(sentence) {
             if (it.value.equals(target, ignoreCase = true)) BLANK else it.value
         }
@@ -256,7 +336,6 @@ object LessonSanitizer {
         val english = tidySentence(fixPlurals(source.exampleEn, source.english))
         val indonesian = tidySentence(source.exampleId)
         if (english.isEmpty() || indonesian.isEmpty()) return null
-
         val words = indonesian.split(" ")
             .map { word -> word.trim { !it.isLetterOrDigit() } }
             .filter { it.isNotEmpty() }

@@ -592,111 +592,237 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildCategoryCard(category: String, total: Int, mastered: Int): View {
+        val accent = LiquidGlassTheme.categoryAccent(category)
+        val safeTotal = total.coerceAtLeast(1)
+        val done = mastered.coerceIn(0, safeTotal)
+        val pct = done * 100 / safeTotal
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            minimumHeight = dp(116)
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 20f)
+            background = LiquidGlassTheme.categoryCard(this@MainActivity, isDark(), accent, 20f)
             LiquidGlassTheme.attachSpringTouch(this)
             setOnClickListener { openCategoryFlashcardsDialog(category) }
+
+            val head = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            head.addView(TextView(this@MainActivity).apply {
+                text = LiquidGlassTheme.categoryEmoji(category)
+                textSize = 18f
+                gravity = Gravity.CENTER
+                background = LiquidGlassTheme.solidCircle(LiquidGlassTheme.withAlpha(accent, 0x33))
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+            })
+            head.addView(View(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            })
+            head.addView(TextView(this@MainActivity).apply {
+                text = "$pct%"
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(accent)
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = LiquidGlassTheme.roundedColor(
+                    this@MainActivity, LiquidGlassTheme.withAlpha(accent, 0x22), 10f
+                )
+            })
+            addView(head)
+            addView(spaceH(10))
 
             addView(TextView(this@MainActivity).apply {
                 text = category
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
-                maxLines = 1
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(primaryText())
             })
-            addView(spaceH(4))
+            addView(spaceH(2))
             addView(TextView(this@MainActivity).apply {
                 text = "$mastered / $total hafal"
                 textSize = 12f
                 setTextColor(secondaryText())
             })
+            addView(spaceH(8))
+
+            val track = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6))
+                background = LiquidGlassTheme.progressTrack(this@MainActivity, isDark())
+            }
+            track.addView(View(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, done.toFloat())
+                background = LiquidGlassTheme.roundedColor(this@MainActivity, accent, 3f)
+            })
+            track.addView(View(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (safeTotal - done).toFloat())
+            })
+            addView(track)
         }
     }
 
     private fun openQuickQuizDialog() {
-        val pool = db.getVocabForDifficulty(difficultyMode, 10)
+        val pool = db.getVocabForDifficulty(difficultyMode, 16)
+            .filter { LessonSanitizer.isUsable(it.english, it.indonesian) }
+            .distinctBy { LessonSanitizer.stemKey(LessonSanitizer.cleanHeadword(it.english)) }
+            .take(10)
         if (pool.size < 4) return
-        val allSample = db.searchDictionary("", 80).map { it.indonesian }.distinct()
+        val meaningPool = db.searchDictionary("", 120)
+            .filter { LessonSanitizer.isUsable(it.english, it.indonesian) }
+            .map { it.indonesian }
         var idx = 0
         var score = 0
+        var closed = false
+        val accentHex = "#0284C7"
 
         lateinit var showQuestion: () -> Unit
-        showQuestion = {
+        showQuestion = showQuestion@{
+            if (closed) return@showQuestion
             if (idx >= pool.size) {
                 val xpEarned = score * 15
                 db.addXpAndCheckStreak(xpEarned)
+                val verdict = when {
+                    score >= pool.size * 0.8 -> "Luar biasa!"
+                    score >= pool.size * 0.5 -> "Bagus, terus latihan!"
+                    else -> "Jangan menyerah, coba lagi!"
+                }
                 AlertDialog.Builder(this)
-                    .setTitle("Kuis Selesai!")
-                    .setMessage("Skor kamu: $score / ${pool.size}\n+$xpEarned XP ditambahkan ke profil.")
+                    .setTitle("Kuis Selesai")
+                    .setMessage("$verdict\n\nSkor: $score / ${pool.size}\n+$xpEarned XP ditambahkan ke profil.")
                     .setPositiveButton("Selesai") { _, _ -> renderScreen() }
+                    .setCancelable(false)
                     .show()
-            } else {
-                val target = pool[idx]
-                val distractors = allSample.filter { it != target.indonesian }.shuffled().take(2)
-                val choices = (distractors + target.indonesian).shuffled()
-
-                val box = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(20), dp(16), dp(20), dp(12))
-                }
-                box.addView(TextView(this).apply {
-                    text = "Soal ${idx + 1} dari ${pool.size}  •  Skor: $score"
-                    textSize = 12f
-                    setTextColor(secondaryText())
-                })
-                box.addView(spaceH(10))
-                box.addView(TextView(this).apply {
-                    text = target.english
-                    textSize = 24f
-                    setTypeface(null, Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setTextColor(primaryText())
-                })
-                box.addView(spaceH(6))
-                box.addView(TextView(this).apply {
-                    text = "🔊 Dengarkan pengucapan"
-                    textSize = 13f
-                    setTypeface(null, Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.parseColor("#0284C7"))
-                    setOnClickListener { speakEnglish(target.english) }
-                })
-                box.addView(spaceH(14))
-
-                val dlg = AlertDialog.Builder(this)
-                    .setTitle("Apa arti kata ini?")
-                    .setView(box)
-                    .create()
-
-                for (opt in choices) {
-                    val optBtn = TextView(this).apply {
-                        text = opt
-                        textSize = 15f
-                        setTypeface(null, Typeface.BOLD)
-                        setPadding(dp(14), dp(12), dp(14), dp(12))
-                        setTextColor(primaryText())
-                        background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 14f)
-                        setOnClickListener {
-                            dlg.dismiss()
-                            if (opt == target.indonesian) {
-                                score++
-                                db.setMastered(target.id, true)
-                                Toast.makeText(this@MainActivity, "Benar! ${target.english} = ${target.indonesian}", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(this@MainActivity, "Jawabannya: ${target.indonesian}", Toast.LENGTH_SHORT).show()
-                            }
-                            idx++
-                            showQuestion()
-                        }
-                    }
-                    box.addView(optBtn)
-                    box.addView(spaceH(8))
-                }
-                dlg.show()
+                return@showQuestion
             }
+
+            val target = pool[idx]
+            val head = LessonSanitizer.cleanHeadword(target.english)
+            val correct = LessonSanitizer.shortMeaning(target.indonesian)
+            val choices = LessonSanitizer.meaningOptions(target.indonesian, meaningPool, 3)
+
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(12), dp(20), dp(8))
+            }
+            box.addView(TextView(this).apply {
+                text = "Soal ${idx + 1} dari ${pool.size}  •  Skor: $score"
+                textSize = 12f
+                setTextColor(secondaryText())
+            })
+            box.addView(spaceH(6))
+            val track = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6))
+                background = LiquidGlassTheme.progressTrack(this@MainActivity, isDark())
+            }
+            track.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (idx + 1).toFloat())
+                background = LiquidGlassTheme.roundedColor(this@MainActivity, Color.parseColor(accentHex), 3f)
+            })
+            track.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (pool.size - idx - 1).toFloat())
+            })
+            box.addView(track)
+            box.addView(spaceH(16))
+
+            val wordCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(16), dp(14), dp(14))
+                background = LiquidGlassTheme.heroGlassCard(this@MainActivity, isDark(), 18f)
+            }
+            wordCard.addView(TextView(this).apply {
+                text = head
+                textSize = 28f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(primaryText())
+            })
+            wordCard.addView(TextView(this).apply {
+                text = "${target.pos} • ${target.level}"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(secondaryText())
+            })
+            wordCard.addView(spaceH(10))
+            wordCard.addView(TextView(this).apply {
+                text = "🔊  Dengarkan"
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                background = LiquidGlassTheme.glassPill(this@MainActivity, accentHex, "#38BDF8", 16f)
+                LiquidGlassTheme.attachSpringTouch(this)
+                setOnClickListener { speakEnglish(head) }
+            })
+            box.addView(wordCard)
+            box.addView(spaceH(16))
+
+            val feedback = TextView(this).apply {
+                text = " "
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(secondaryText())
+            }
+            val optViews = mutableListOf<Pair<TextView, String>>()
+            var answered = false
+            val dlg = AlertDialog.Builder(this)
+                .setTitle("Apa arti kata ini?")
+                .setView(ScrollView(this).apply { addView(box) })
+                .setNegativeButton("Keluar") { _, _ ->
+                    closed = true
+                    renderScreen()
+                }
+                .setCancelable(false)
+                .create()
+
+            for ((n, opt) in choices.withIndex()) {
+                val optBtn = TextView(this).apply {
+                    text = "${'A' + n}.   $opt"
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(dp(14), dp(13), dp(14), dp(13))
+                    setTextColor(primaryText())
+                    background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 14f)
+                    LiquidGlassTheme.attachSpringTouch(this)
+                    setOnClickListener { chosen ->
+                        if (answered) return@setOnClickListener
+                        answered = true
+                        val ok = opt == correct
+                        if (ok) {
+                            score++
+                            db.setMastered(target.id, true)
+                        }
+                        for ((v, o) in optViews) {
+                            if (o == correct) {
+                                v.background = LiquidGlassTheme.glassPill(this@MainActivity, "#3316A34A", "#22C55E", 14f)
+                            } else if (v === chosen) {
+                                v.background = LiquidGlassTheme.glassPill(this@MainActivity, "#33DC2626", "#EF4444", 14f)
+                            }
+                        }
+                        feedback.text = if (ok) "✓ Benar!  ${head} = $correct" else "✗ Jawaban yang benar: $correct"
+                        feedback.setTextColor(Color.parseColor(if (ok) "#16A34A" else "#DC2626"))
+                        box.postDelayed({
+                            if (!closed) {
+                                dlg.dismiss()
+                                idx++
+                                showQuestion()
+                            }
+                        }, 900L)
+                    }
+                }
+                optViews.add(optBtn to opt)
+                box.addView(optBtn)
+                box.addView(spaceH(8))
+            }
+            box.addView(spaceH(2))
+            box.addView(feedback)
+            dlg.show()
         }
         showQuestion()
     }
@@ -1497,7 +1623,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                setPadding(dp(4), dp(6), dp(4), dp(6))
+                setPadding(dp(4), dp(7), dp(4), dp(7))
+                alpha = if (selected) 1f else 0.78f
                 if (selected) {
                     background = LiquidGlassTheme.glassPill(
                         this@MainActivity,
@@ -1506,6 +1633,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         16f
                     )
                 }
+                LiquidGlassTheme.attachSpringTouch(this)
                 setOnClickListener {
                     activeTab = idx
                     renderScreen()
@@ -1513,13 +1641,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             item.addView(TextView(this).apply {
                 text = icon
-                textSize = 15f
+                textSize = 18f
                 gravity = Gravity.CENTER
                 setTextColor(primaryText())
+                if (selected) {
+                    scaleX = 1.12f
+                    scaleY = 1.12f
+                }
             })
             item.addView(TextView(this).apply {
                 text = label
-                textSize = 10f
+                textSize = 10.5f
                 gravity = Gravity.CENTER
                 setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
                 setTextColor(if (selected) Color.parseColor(if (isDark()) "#6EE7B7" else "#047857") else secondaryText())

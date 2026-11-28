@@ -199,7 +199,7 @@ object InteractiveLessonEngine {
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 val mascotView = MascotCharacterView(ctx, persona).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(104), dp(136))
+                    layoutParams = LinearLayout.LayoutParams(dp(124), dp(160))
                     setOnClickListener {
                         mood = MascotCharacterView.Mood.HAPPY
                         speakWithPersona(st.speakAudioText, persona.ttsPitch, persona.ttsRate)
