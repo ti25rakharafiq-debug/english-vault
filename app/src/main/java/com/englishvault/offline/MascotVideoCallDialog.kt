@@ -102,6 +102,7 @@ class MascotVideoCallDialog(private val activity: Activity) :
     private var listening = false
     private var cancelledByUs = false
     private var micFailures = 0
+    private var preferOfflineStt = true
 
     @Volatile
     private var released = false
@@ -619,7 +620,9 @@ class MascotVideoCallDialog(private val activity: Activity) :
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            if (preferOfflineStt) {
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            }
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, activity.packageName)
         }
@@ -708,9 +711,17 @@ class MascotVideoCallDialog(private val activity: Activity) :
                     setStatus("Pengenal suara sibuk. Tekan Mic lagi.")
                 }
                 else -> {
-                    micFailures++
-                    setStatus("Suara Inggris offline belum siap / gangguan mic. Ketik jawabanmu ⌨")
-                    showTyping(true)
+                    if (preferOfflineStt) {
+                        preferOfflineStt = false
+                        setStatus("Mencoba mode suara standar… ngomong lagi 🎙")
+                        handler.postDelayed({
+                            if (!released) startListening()
+                        }, 250L)
+                    } else {
+                        micFailures++
+                        setStatus("Gangguan suara/mic (kode $error). Tekan Mic lagi atau ketik ⌨")
+                        if (micFailures >= 2) showTyping(true)
+                    }
                 }
             }
         }

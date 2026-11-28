@@ -543,4 +543,45 @@ class FloatingElephantMascotView @JvmOverloads constructor(
             y = targetY
         }
     }
+
+    private fun openElephantShortcutMenu() {
+        val act = ElephantCallLauncher.findActivity(context) ?: return
+        if (act.isFinishing) return
+        val items = arrayOf(
+            ElephantCallLauncher.MENU_LABEL,
+            "📚 Belajar & Grammar",
+            "🗣️ Slang & Bahasa Asli",
+            "🎮 Game Bahasa Inggris",
+            "🌐 Translate & Kamus",
+            "✨ Smart Tutor AI"
+        )
+        android.app.AlertDialog.Builder(act)
+            .setTitle("🐘 Pintasan Maskot Gajah")
+            .setItems(items) { dlg, which ->
+                dlg.dismiss()
+                val chosen = items.getOrElse(which) { "" }
+                if (ElephantCallLauncher.handleMenuLabel(act, chosen)) return@setItems
+                if (act is MainActivity) {
+                    val tabIndex = when (which) {
+                        1 -> 0
+                        2 -> 1
+                        3 -> 2
+                        4 -> 3
+                        5 -> 4
+                        else -> 0
+                    }
+                    try {
+                        val field = MainActivity::class.java.getDeclaredField("activeTab")
+                        field.isAccessible = true
+                        field.setInt(act, tabIndex)
+                        val renderMethod = MainActivity::class.java.getDeclaredMethod("renderScreen")
+                        renderMethod.isAccessible = true
+                        renderMethod.invoke(act)
+                    } catch (_: Throwable) {
+                        Toast.makeText(act, "Buka tab: $chosen", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .show()
+    }
 }
