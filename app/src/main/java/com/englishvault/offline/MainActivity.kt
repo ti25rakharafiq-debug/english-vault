@@ -365,6 +365,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setTextColor(secondaryText())
         })
         pageContainer.addView(heroCard)
+        pageContainer.addView(spaceH(12))
+
+        val mascotLessonBtn = TextView(this).apply {
+            text = "🎭 Mulai Sesi Latihan Karakter Interaktif"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            setTextColor(Color.WHITE)
+            background = LiquidGlassTheme.glassPill(this@MainActivity, "#16A34A", "#4ADE80", 18f)
+            LiquidGlassTheme.attachSpringTouch(this)
+            setOnClickListener {
+                InteractiveLessonEngine.startInteractiveSession(
+                    this@MainActivity,
+                    db,
+                    difficultyMode,
+                    isDark(),
+                    speakWithPersona = { txt, p, r -> speakEnglish(txt, p, r) },
+                    onSessionComplete = {
+                        Toast.makeText(this@MainActivity, "🎉 Sesi Karakter Selesai! XP Bertambah!", Toast.LENGTH_LONG).show()
+                        renderScreen()
+                    }
+                )
+            }
+        }
+        pageContainer.addView(mascotLessonBtn)
         pageContainer.addView(spaceH(18))
 
         // Mode Belajar (Horizontal Pills)
@@ -563,32 +589,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             pageContainer.addView(gCard)
             pageContainer.addView(spaceH(10))
         }
-
-        val mascotLessonBtn = TextView(this).apply {
-            text = "🎭 Mulai Sesi Latihan Karakter Interaktif"
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setTextColor(Color.parseColor("#FFFFFF"))
-            background = LiquidGlassTheme.glassPill(this@MainActivity, "#16A34A", "#4ADE80", 18f)
-            LiquidGlassTheme.attachSpringTouch(this)
-            setOnClickListener {
-                InteractiveLessonEngine.startInteractiveSession(
-                    this@MainActivity,
-                    db,
-                    difficultyMode,
-                    isDark(),
-                    speakWithPersona = { txt, p, r -> speakEnglish(txt, p, r) },
-                    onSessionComplete = {
-                        Toast.makeText(this@MainActivity, "🎉 Sesi Karakter Selesai! XP Bertambah!", Toast.LENGTH_LONG).show()
-                        renderScreen()
-                    }
-                )
-            }
-        }
-        pageContainer.addView(spaceH(10))
-        pageContainer.addView(mascotLessonBtn)
     }
 
     private fun buildCategoryCard(category: String, total: Int, mastered: Int): View {
@@ -925,7 +925,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         fun populateSlangCards(filter: String) {
             listHolder.removeAllViews()
             val q = filter.trim().lowercase()
-            val dbMatches = db.searchDictionary(selectedSlangTab, 60).filter {
+            val dbMatches = db.getByCategory(selectedSlangTab, 100).filter {
                 q.isEmpty() || it.english.lowercase().contains(q) || it.indonesian.lowercase().contains(q)
             }
             for (item in dbMatches) {

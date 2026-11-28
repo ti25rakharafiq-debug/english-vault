@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.util.Calendar
 import java.util.Locale
 
-class EnglishLexiconDb(private val appContext: Context) : SQLiteOpenHelper(appContext, "english_vault_full.db", null, 3) {
+class EnglishLexiconDb(private val appContext: Context) : SQLiteOpenHelper(appContext, "english_vault_full.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -678,4 +678,31 @@ class EnglishLexiconDb(private val appContext: Context) : SQLiteOpenHelper(appCo
             db.endTransaction()
         }
     }
+
+    fun getByCategory(categoryName: String, limit: Int = 100): List<VocabEntry> {
+        val list = mutableListOf<VocabEntry>()
+        val cur = readableDatabase.rawQuery(
+            "SELECT id, english, indonesian, category, level, pos, example_en, example_id, mastered FROM vocab WHERE category = ? ORDER BY id ASC LIMIT ?",
+            arrayOf(categoryName, limit.toString())
+        )
+        cur.use {
+            while (it.moveToNext()) {
+                list.add(
+                    VocabEntry(
+                        id = it.getInt(0),
+                        english = it.getString(1),
+                        indonesian = it.getString(2),
+                        category = it.getString(3),
+                        level = it.getString(4),
+                        pos = it.getString(5),
+                        exampleEn = it.getString(6),
+                        exampleId = it.getString(7),
+                        mastered = it.getInt(8) == 1
+                    )
+                )
+            }
+        }
+        return list
+    }
+
 }
