@@ -1,6 +1,7 @@
 package com.englishvault.offline
 
 import android.Manifest
+import android.widget.FrameLayout
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -116,7 +117,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         rootLayout.addView(contentScroll)
         rootLayout.addView(bottomNavBar)
-        setContentView(rootLayout)
+        val mascotHost = FrameLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        mascotHost.addView(
+            rootLayout,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        setContentView(mascotHost)
+        installElephantMascot(mascotHost)
 
         handleWidgetIntent(intent)
         renderScreen()
@@ -242,6 +251,215 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun dp(v: Int): Int = LiquidGlassTheme.dp(this, v)
     private fun spaceH(v: Int): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(v)) }
     private fun spaceW(v: Int): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(v), 1) }
+
+    // ==================== MASKOT GAJAH NGAMBANG (SHORTCUT) ====================
+    private class ElephantShortcut(val tab: Int, val emoji: String, val label: String, val hex: String)
+
+    private var elephantHost: FrameLayout? = null
+    private var elephantMascot: FloatingElephantMascotView? = null
+
+    private val elephantMenuBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            dismissElephantMenu()
+        }
+    }
+
+    private fun installElephantMascot(host: FrameLayout) {
+        // Aman dipanggil berulang: tidak pernah menggandakan maskot.
+        val existing = elephantMascot
+        if (existing != null && existing.parent === host) return
+        host.findViewWithTag<View>(FloatingElephantMascotView.VIEW_TAG)?.let { host.removeView(it) }
+
+        elephantHost = host
+        val mascot = FloatingElephantMascotView(this)
+        mascot.layoutParams = FrameLayout.LayoutParams(
+            dp(FloatingElephantMascotView.SIZE_DP),
+            dp(FloatingElephantMascotView.SIZE_DP),
+            Gravity.TOP or Gravity.START
+        )
+        mascot.setOnClickListener {
+            if (isElephantMenuShowing()) dismissElephantMenu() else showElephantShortcutMenu()
+        }
+        host.addView(mascot)
+        elephantMascot = mascot
+        onBackPressedDispatcher.addCallback(this, elephantMenuBackCallback)
+    }
+
+    private fun isElephantMenuShowing(): Boolean {
+        val host = elephantHost ?: return false
+        return host.findViewWithTag<View>("ev_elephant_menu_panel") != null
+    }
+
+    private fun removeElephantMenuViews(host: FrameLayout) {
+        var guard = 0
+        while (guard < 8) {
+            val v = host.findViewWithTag<View>("ev_elephant_menu_scrim")
+                ?: host.findViewWithTag<View>("ev_elephant_menu_panel")
+                ?: break
+            host.removeView(v)
+            guard++
+        }
+    }
+
+    private fun dismissElephantMenu() {
+        val host = elephantHost ?: return
+        elephantMenuBackCallback.isEnabled = false
+        val scrim = host.findViewWithTag<View>("ev_elephant_menu_scrim")
+        val panel = host.findViewWithTag<View>("ev_elephant_menu_panel")
+        panel?.let { p ->
+            p.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(120L)
+                .withEndAction { host.removeView(p) }.start()
+        }
+        scrim?.let { sc ->
+            sc.animate().alpha(0f).setDuration(120L)
+                .withEndAction { host.removeView(sc) }.start()
+        }
+    }
+
+    private fun showElephantShortcutMenu() {
+        val host = elephantHost ?: return
+        val mascot = elephantMascot ?: return
+        removeElephantMenuViews(host)
+
+        val dark = isDark()
+        val panelW = dp(240)
+        val items = listOf(
+            ElephantShortcut(0, "📚", "Belajar & Grammar", "#10B981"),
+            ElephantShortcut(1, "💬", "Slang", "#EC4899"),
+            ElephantShortcut(2, "🎮", "Game", "#F59E0B"),
+            ElephantShortcut(3, "🌐", "Translate", "#0EA5E9"),
+            ElephantShortcut(4, "🤖", "Tutor AI", "#8B5CF6")
+        )
+
+        val scrim = View(this)
+        scrim.tag = "ev_elephant_menu_scrim"
+        scrim.setBackgroundColor(if (dark) Color.parseColor("#80000000") else Color.parseColor("#55000000"))
+        scrim.isClickable = true
+        scrim.alpha = 0f
+        scrim.setOnClickListener { dismissElephantMenu() }
+        host.addView(
+            scrim,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+
+        val panel = LinearLayout(this)
+        panel.tag = "ev_elephant_menu_panel"
+        panel.orientation = LinearLayout.VERTICAL
+        panel.background = LiquidGlassTheme.glassCard(
+            this, dark, 24f, if (dark) "#F2152036" else "#F5FFFFFF"
+        )
+        panel.setPadding(dp(12), dp(12), dp(12), dp(10))
+        panel.isClickable = true
+
+        val title = TextView(this)
+        title.text = "🐘 Pintasan cepat"
+        title.textSize = 16f
+        title.typeface = Typeface.DEFAULT_BOLD
+        title.setTextColor(primaryText())
+        panel.addView(title)
+
+        val subtitle = TextView(this)
+        subtitle.text = "Ketuk untuk langsung pindah tab"
+        subtitle.textSize = 12f
+        subtitle.setTextColor(secondaryText())
+        subtitle.setPadding(0, dp(2), 0, dp(4))
+        panel.addView(subtitle)
+
+        items.forEach { item ->
+            val accent = Color.parseColor(item.hex)
+            val selected = activeTab == item.tab
+
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(10), dp(9), dp(12), dp(9))
+            row.background = if (selected) {
+                LiquidGlassTheme.categoryCard(this, dark, accent, 16f)
+            } else {
+                LiquidGlassTheme.glassPill(
+                    this,
+                    if (dark) "#22FFFFFF" else "#0F0F172A",
+                    if (dark) "#22FFFFFF" else "#140F172A",
+                    16f
+                )
+            }
+
+            val badge = TextView(this)
+            badge.text = item.emoji
+            badge.textSize = 18f
+            badge.gravity = Gravity.CENTER
+            badge.background = LiquidGlassTheme.solidCircle(
+                LiquidGlassTheme.withAlpha(accent, if (dark) 0x40 else 0x2A)
+            )
+            row.addView(badge, LinearLayout.LayoutParams(dp(38), dp(38)))
+
+            val label = TextView(this)
+            label.text = item.label
+            label.textSize = 14.5f
+            label.typeface = Typeface.DEFAULT_BOLD
+            label.setTextColor(primaryText())
+            val labelLp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            labelLp.leftMargin = dp(12)
+            row.addView(label, labelLp)
+
+            val trailing = TextView(this)
+            trailing.text = if (selected) "●" else "›"
+            trailing.textSize = if (selected) 12f else 20f
+            trailing.setTextColor(if (selected) accent else secondaryText())
+            row.addView(trailing)
+
+            row.setOnClickListener {
+                dismissElephantMenu()
+                if (activeTab != item.tab) {
+                    activeTab = item.tab
+                    renderScreen()
+                } else {
+                    contentScroll.smoothScrollTo(0, 0)
+                }
+            }
+            LiquidGlassTheme.attachSpringTouch(row)
+
+            val rowLp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            rowLp.topMargin = dp(6)
+            panel.addView(row, rowLp)
+        }
+
+        panel.measure(
+            View.MeasureSpec.makeMeasureSpec(panelW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val panelH = panel.measuredHeight
+        val gap = dp(10)
+        val hostW = host.width
+        val hostH = host.height
+        val mascotOnLeft = (mascot.x + mascot.width / 2f) < hostW / 2f
+        var px = if (mascotOnLeft) (mascot.x + mascot.width + gap).toInt() else (mascot.x - panelW - gap).toInt()
+        px = px.coerceIn(dp(8), maxOf(dp(8), hostW - panelW - dp(8)))
+        var py = (mascot.y + mascot.height / 2f - panelH / 2f).toInt()
+        py = py.coerceIn(dp(12), maxOf(dp(12), hostH - panelH - dp(12)))
+
+        val lp = FrameLayout.LayoutParams(
+            panelW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START
+        )
+        lp.leftMargin = px
+        lp.topMargin = py
+        host.addView(panel, lp)
+        mascot.bringToFront()
+
+        panel.pivotX = if (mascotOnLeft) 0f else panelW.toFloat()
+        panel.pivotY = panelH / 2f
+        panel.alpha = 0f
+        panel.scaleX = 0.88f
+        panel.scaleY = 0.88f
+        panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.2f)).start()
+        scrim.animate().alpha(1f).setDuration(180L).start()
+
+        elephantMenuBackCallback.isEnabled = true
+    }
+
 
     private fun renderScreen() {
         rootLayout.background = LiquidGlassTheme.auroraBackdrop(isDark())
