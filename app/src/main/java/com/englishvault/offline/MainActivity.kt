@@ -111,9 +111,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         when (activeTab) {
             0 -> renderBelajarTab()
             1 -> renderSlangTab()
-            2 -> renderPlaceholderTab("Game Seru", "Tahap 3 segera aktif: Flappy Word, Vocab Tic-Tac-Toe & Sambung Kata terhubung database ${db.getTotalVocabCount()} kata.")
-            3 -> renderPlaceholderTab("Kamus & Translate", "Tahap 3 segera aktif: Penerjemah instan dua arah Inggris-Indonesia berbasis ${db.getTotalVocabCount()} kata SQLite.")
-            else -> renderPlaceholderTab("Tutor & Grammar", "Tahap 3 segera aktif: Mesin analisis grammar offline + koneksi opsional ke Google Gemini API (ringan & hemat baterai).")
+            2 -> renderGameTab()
+            3 -> renderTranslateTab()
+            else -> renderTutorTab()
         }
 
         renderBottomNav()
@@ -818,25 +818,337 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun renderPlaceholderTab(title: String, desc: String) {
+    // ==================== TAB 2: GAME SERU ====================
+    private fun renderGameTab() {
+        val modes = listOf("Bermain", "Pemula", "Menengah", "Mahir", "Expert")
         pageContainer.addView(TextView(this).apply {
-            text = title
+            text = "Game seru"
             textSize = 26f
             setTypeface(null, Typeface.BOLD)
             setTextColor(primaryText())
         })
-        pageContainer.addView(spaceH(12))
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = LiquidGlassTheme.heroGlassCard(this@MainActivity, isDark(), 22f)
+        pageContainer.addView(TextView(this).apply {
+            text = "Belajar sambil bermain, 100% tanpa internet • Mode: ${modes[difficultyMode]}"
+            textSize = 12f
+            setTextColor(secondaryText())
+        })
+        pageContainer.addView(spaceH(16))
+
+        val flappyBest = db.getStat("flappy_best", "0")
+        val tttWins = db.getStat("ttt_wins", "0")
+        val chainBest = db.getStat("chain_best", "0")
+
+        fun buildGameCard(icon: String, title: String, badge: String, desc: String, tintHex: String, onPlay: () -> Unit): View {
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 22f, tintHex)
+                LiquidGlassTheme.attachSpringTouch(this)
+                setOnClickListener { onPlay() }
+
+                val top = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                top.addView(TextView(this@MainActivity).apply {
+                    text = "$icon  $title"
+                    textSize = 18f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(primaryText())
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                top.addView(TextView(this@MainActivity).apply {
+                    text = "▶ Main"
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    setTextColor(Color.parseColor("#FFFFFF"))
+                    background = LiquidGlassTheme.glassPill(this@MainActivity, "#0284C7", "#38BDF8", 14f)
+                })
+                addView(top)
+                addView(spaceH(4))
+                addView(TextView(this@MainActivity).apply {
+                    text = badge
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#059669"))
+                })
+                addView(spaceH(6))
+                addView(TextView(this@MainActivity).apply {
+                    text = desc
+                    textSize = 13f
+                    setTextColor(secondaryText())
+                })
+            }
         }
-        card.addView(TextView(this).apply {
-            text = desc
-            textSize = 14f
+
+        pageContainer.addView(buildGameCard(
+            "🐤", "Flappy Word", "Rekor: $flappyBest",
+            "Terbangkan burung melewati jalur terjemahan kata Inggris yang benar. Salah jalur atau menabrak, nyawa berkurang.",
+            if (isDark()) "#99241B4B" else "#F3E8FF"
+        ) {
+            MiniGamesEngine.launchFlappyWord(this, db, difficultyMode, isDark(), { speakEnglish(it) }) { renderScreen() }
+        })
+        pageContainer.addView(spaceH(12))
+
+        pageContainer.addView(buildGameCard(
+            "❌⭕", "Vocab Tic-Tac-Toe", "$tttWins kali menang",
+            "Jawab soal kosakata dulu, baru boleh menaruh tanda X. Salah jawab, giliranmu hangus dan lawan langsung jalan.",
+            if (isDark()) "#993B1F12" else "#FFF7ED"
+        ) {
+            MiniGamesEngine.launchVocabTicTacToe(this, db, difficultyMode, isDark()) { renderScreen() }
+        })
+        pageContainer.addView(spaceH(12))
+
+        pageContainer.addView(buildGameCard(
+            "🔗", "Sambung Kata", "Skor terbaik: $chainBest",
+            "Sambung kata Inggris dari huruf terakhir kata lawan. Setiap kata dicek langsung ke database ${db.getTotalVocabCount()} kata.",
+            if (isDark()) "#9911302A" else "#ECFDF5"
+        ) {
+            MiniGamesEngine.launchWordChainGame(this, db, isDark(), { speakEnglish(it) }) { renderScreen() }
+        })
+    }
+
+    // ==================== TAB 3: TRANSLATE & KAMUS 3.000++ KATA ====================
+    private fun renderTranslateTab() {
+        pageContainer.addView(TextView(this).apply {
+            text = "Kamus & Translate"
+            textSize = 26f
+            setTypeface(null, Typeface.BOLD)
             setTextColor(primaryText())
         })
-        pageContainer.addView(card)
+        pageContainer.addView(TextView(this).apply {
+            text = "Pencarian instan dua arah Inggris ↔ Indonesia (${db.getTotalVocabCount()} kata offline)"
+            textSize = 12f
+            setTextColor(secondaryText())
+        })
+        pageContainer.addView(spaceH(12))
+
+        val inputEt = EditText(this).apply {
+            hint = "Ketik kata atau kalimat (Inggris / Indonesia)..."
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setTextColor(primaryText())
+            setHintTextColor(secondaryText())
+            background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 18f)
+        }
+        pageContainer.addView(inputEt)
+        pageContainer.addView(spaceH(10))
+
+        val resultCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = LiquidGlassTheme.heroGlassCard(this@MainActivity, isDark(), 20f)
+        }
+        val resultTv = TextView(this).apply {
+            text = "Ketik kata di atas untuk melihat terjemahan & contoh kalimat..."
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(primaryText())
+        }
+        val speakResBtn = TextView(this).apply {
+            text = "🔊 Dengarkan"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setTextColor(Color.parseColor("#0284C7"))
+            background = LiquidGlassTheme.glassPill(this@MainActivity, "#220284C7", "#440284C7", 12f)
+            visibility = View.GONE
+        }
+        resultCard.addView(resultTv)
+        resultCard.addView(spaceH(8))
+        resultCard.addView(speakResBtn)
+        pageContainer.addView(resultCard)
+        pageContainer.addView(spaceH(14))
+
+        val matchesHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        pageContainer.addView(matchesHolder)
+
+        fun updateSearch(q: String) {
+            matchesHolder.removeAllViews()
+            if (q.trim().isEmpty()) {
+                resultTv.text = "Ketik kata di atas untuk melihat terjemahan & contoh kalimat..."
+                speakResBtn.visibility = View.GONE
+                val wotd = db.getWordOfTheDay()
+                matchesHolder.addView(TextView(this).apply {
+                    text = "Kata Hari Ini: ${wotd.english} = ${wotd.indonesian}"
+                    textSize = 13f
+                    setTextColor(secondaryText())
+                })
+                return
+            }
+
+            val (translated, list) = SmartTutorEngine.translateSentenceOffline(q, db)
+            resultTv.text = translated
+            speakResBtn.visibility = View.VISIBLE
+            speakResBtn.setOnClickListener { speakEnglish(q) }
+
+            for (v in list.take(25)) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 16f)
+                }
+                val head = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                head.addView(TextView(this).apply {
+                    text = "${v.english}  →  ${v.indonesian}"
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(primaryText())
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                head.addView(TextView(this).apply {
+                    text = "🔊"
+                    textSize = 16f
+                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                    setOnClickListener { speakEnglish(v.english) }
+                })
+                row.addView(head)
+                row.addView(TextView(this).apply {
+                    text = "${v.category} • ${v.pos} • ${v.level}  |  \"${v.exampleEn}\""
+                    textSize = 11f
+                    setTextColor(secondaryText())
+                })
+                matchesHolder.addView(row)
+                matchesHolder.addView(spaceH(8))
+            }
+        }
+
+        inputEt.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                updateSearch(s?.toString() ?: "")
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        updateSearch("")
+    }
+
+    // ==================== TAB 4: SMART TUTOR (OFFLINE ENGINE + GEMINI CLOUD API) ====================
+    private fun renderTutorTab() {
+        val savedKey = db.getStat("gemini_api_key", "")
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleCol.addView(TextView(this).apply {
+            text = "Smart Tutor"
+            textSize = 26f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(primaryText())
+        })
+        titleCol.addView(TextView(this).apply {
+            text = if (savedKey.isNotBlank()) "Mode: Gemini Cloud API + Offline Backup" else "Mode: Logika Offline (0 AI Lokal • Hemat Baterai)"
+            textSize = 11f
+            setTextColor(Color.parseColor("#059669"))
+        })
+
+        val apiBtn = TextView(this).apply {
+            text = if (savedKey.isNotBlank()) "🔑 Gemini Aktif" else "🔑 Set Gemini API"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            setTextColor(primaryText())
+            background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 14f)
+            setOnClickListener { openGeminiApiKeyDialog() }
+        }
+        topRow.addView(titleCol)
+        topRow.addView(apiBtn)
+        pageContainer.addView(topRow)
+        pageContainer.addView(spaceH(12))
+
+        val pendingPrompt = db.getStat("pending_tutor_prompt", "")
+        if (pendingPrompt.isNotEmpty()) {
+            db.setStat("pending_tutor_prompt", "")
+        }
+
+        val promptEt = EditText(this).apply {
+            hint = "Tanya arti kata, grammar, slang, atau tempel kalimat untuk dikoreksi..."
+            setText(pendingPrompt)
+            minLines = 2
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setTextColor(primaryText())
+            setHintTextColor(secondaryText())
+            background = LiquidGlassTheme.glassCard(this@MainActivity, isDark(), 18f)
+        }
+        pageContainer.addView(promptEt)
+        pageContainer.addView(spaceH(10))
+
+        val askBtn = TextView(this).apply {
+            text = "✨ Analisis & Jawab Sekarang"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setTextColor(Color.parseColor("#FFFFFF"))
+            background = LiquidGlassTheme.glassPill(this@MainActivity, "#059669", "#34D399", 16f)
+        }
+        pageContainer.addView(askBtn)
+        pageContainer.addView(spaceH(14))
+
+        val answerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = LiquidGlassTheme.heroGlassCard(this@MainActivity, isDark(), 22f)
+        }
+        val engineBadgeTv = TextView(this).apply {
+            text = "Siap membantu belajarmu"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0284C7"))
+        }
+        val answerBodyTv = TextView(this).apply {
+            text = "Contoh pertanyaan:\n• \"Apa beda Simple Past dan Present Perfect?\"\n• \"Cek kalimat: She don't go to campus yesterday.\"\n• \"Jelaskan arti kata resilient dan contohnya.\""
+            textSize = 14f
+            setTextColor(primaryText())
+        }
+        answerCard.addView(engineBadgeTv)
+        answerCard.addView(spaceH(6))
+        answerCard.addView(answerBodyTv)
+        pageContainer.addView(answerCard)
+
+        fun executeQuery(qText: String) {
+            if (qText.trim().isEmpty()) return
+            engineBadgeTv.text = "⏳ Menganalisis..."
+            answerBodyTv.text = "Memproses pertanyaan..."
+            Thread {
+                val (sourceName, reply) = SmartTutorEngine.askHybridTutor(qText, db, db.getStat("gemini_api_key", ""))
+                runOnUiThread {
+                    engineBadgeTv.text = "⚡ Dijawab oleh: $sourceName"
+                    answerBodyTv.text = reply
+                    db.addXpAndCheckStreak(10)
+                }
+            }.start()
+        }
+
+        askBtn.setOnClickListener { executeQuery(promptEt.text.toString()) }
+        if (pendingPrompt.isNotEmpty()) {
+            executeQuery(pendingPrompt)
+        }
+    }
+
+    private fun openGeminiApiKeyDialog() {
+        val et = EditText(this).apply {
+            hint = "Tempel Google Gemini API Key (AIzaSy...)"
+            setText(db.getStat("gemini_api_key", ""))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Koneksi Opsional Google Gemini API")
+            .setMessage("Kosongkan jika ingin memakai 100% Mesin Logika Offline (tanpa kuota & tanpa AI lokal berat). Jika diisi, Tutor tersambung ringan ke cloud Google Gemini.")
+            .setView(et)
+            .setPositiveButton("Simpan") { _, _ ->
+                db.setStat("gemini_api_key", et.text.toString().trim())
+                Toast.makeText(this, "Pengaturan Tutor disimpan!", Toast.LENGTH_SHORT).show()
+                renderScreen()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     private fun renderBottomNav() {
