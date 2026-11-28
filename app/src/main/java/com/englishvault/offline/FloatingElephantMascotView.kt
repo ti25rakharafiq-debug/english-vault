@@ -14,6 +14,7 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import android.widget.Toast
 import android.view.ViewConfiguration
 import android.view.animation.AnimationUtils
 import android.view.animation.LinearInterpolator
