@@ -560,13 +560,14 @@ class MascotVideoCallDialog(
     // ------------------------------------------------------------------ akhir panggilan
 
     private fun endCall() {
-        if (finished) {
+        if (closed) {
             dismiss()
             return
         }
         playGen++
         listenId++
         acceptingAnswer = false
+        ui.removeCallbacksAndMessages(null)
         try {
             bridge.stopSpeaking()
             bridge.stopListening()
