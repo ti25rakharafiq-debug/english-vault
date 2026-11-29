@@ -201,6 +201,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLangCode)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             }
             speechRecognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
@@ -234,6 +235,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        videoCallDialog?.let {
+            it.onClosed = null
+            it.dismiss()
+        }
         speechRecognizer?.destroy()
         tts?.stop()
         tts?.shutdown()
@@ -248,6 +253,128 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    // ==================== VIDEO CALL MASKOT GAJAH (EV_VIDEOCALL_PATCH) ====================
+    private val evVideoCallTab = 99
+    private var evPrevTab = 0
+    private var videoCallDialog: MascotVideoCallDialog? = null
+
+    private fun openMascotVideoCall() {
+        if (isFinishing || isDestroyed) return
+        if (isElephantMenuShowing()) dismissElephantMenu()
+        videoCallDialog?.let {
+            it.onClosed = null
+            it.dismiss()
+        }
+        val bridge = object : MascotVideoCallDialog.Bridge {
+            override fun speak(text: String, slow: Boolean, onSpeechStart: () -> Unit, onSpeechDone: () -> Unit) {
+                vcSpeak(text, slow, onSpeechStart, onSpeechDone)
+            }
+
+            override fun stopSpeaking() {
+                try {
+                    tts?.stop()
+                    tts?.setPitch(1.0f)
+                    tts?.setSpeechRate(1.0f)
+                } catch (e: Exception) {
+                }
+            }
+
+            override fun listen(onTranscript: (String, Boolean) -> Unit) {
+                startVoiceSession("en-US", onTranscript)
+            }
+
+            override fun stopListening() {
+                try {
+                    speechRecognizer?.cancel()
+                } catch (e: Exception) {
+                }
+                onVoiceTranscriptCallback = null
+            }
+        }
+        val dlg = MascotVideoCallDialog(this, db, bridge)
+        dlg.onClosed = {
+            videoCallDialog = null
+            if (!isFinishing && !isDestroyed) renderScreen()
+        }
+        videoCallDialog = dlg
+        dlg.show()
+    }
+
+    private fun vcSpeak(text: String, slow: Boolean, onSpeechStart: () -> Unit, onSpeechDone: () -> Unit) {
+        val engine = tts
+        if (!ttsReady || engine == null) {
+            runOnUiThread { onSpeechStart() }
+            val ms = (text.length * 62L).coerceIn(900L, 9000L)
+            rootLayout.postDelayed({ onSpeechDone() }, ms)
+            return
+        }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val uid = "EV_VC_" + System.nanoTime()
+        engine.setPitch(1.12f)
+        engine.setSpeechRate(if (slow) 0.78f else 0.95f)
+        engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                if (utteranceId == uid) main.post { onSpeechStart() }
+            }
+
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId == uid) main.post { onSpeechDone() }
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (utteranceId == uid) main.post { onSpeechDone() }
+            }
+
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                if (utteranceId == uid) main.post { onSpeechDone() }
+            }
+        })
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, uid)
+    }
+
+    private fun buildVideoCallCard(): View {
+        val calls = db.getStat("videocall_calls", "0")
+        val best = db.getStat("videocall_best", "0")
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = LiquidGlassTheme.categoryCard(this@MainActivity, isDark(), Color.parseColor("#EF4444"), 20f)
+            LiquidGlassTheme.attachSpringTouch(this)
+            setOnClickListener { openMascotVideoCall() }
+        }
+        card.addView(TextView(this).apply {
+            text = "🐘"
+            textSize = 32f
+            setPadding(0, 0, dp(12), 0)
+        })
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        col.addView(TextView(this).apply {
+            text = "📞 Video Call dengan Maskot Gajah"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(primaryText())
+        })
+        col.addView(TextView(this).apply {
+            text = "Gajah menelepon & bertanya, kamu jawab pakai suara. 100% offline • +XP\nPanggilan: $calls • Skor terbaik: $best"
+            textSize = 11f
+            setTextColor(secondaryText())
+        })
+        card.addView(col)
+        card.addView(TextView(this).apply {
+            text = "Angkat ▶"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setTextColor(Color.WHITE)
+            background = LiquidGlassTheme.glassPill(this@MainActivity, "#EF4444", "#FCA5A5", 16f)
+        })
+        return card
+    }
     private fun dp(v: Int): Int = LiquidGlassTheme.dp(this, v)
     private fun spaceH(v: Int): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(v)) }
     private fun spaceW(v: Int): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(v), 1) }
@@ -328,7 +455,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             ElephantShortcut(1, "💬", "Slang", "#EC4899"),
             ElephantShortcut(2, "🎮", "Game", "#F59E0B"),
             ElephantShortcut(3, "🌐", "Translate", "#0EA5E9"),
-            ElephantShortcut(4, "🤖", "Tutor AI", "#8B5CF6")
+            ElephantShortcut(4, "🤖", "Tutor AI", "#8B5CF6"),
+            ElephantShortcut(evVideoCallTab, "📞", "Video Call Maskot Gajah", "#EF4444")
         )
 
         val scrim = View(this)
@@ -462,6 +590,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
 
     private fun renderScreen() {
+        if (activeTab == evVideoCallTab) {
+            activeTab = evPrevTab
+            rootLayout.post { openMascotVideoCall() }
+        } else {
+            evPrevTab = activeTab
+        }
         ElephantCallLauncher.scheduleQuickCard(this@MainActivity) // EV_CALL_HOOK
         rootLayout.background = LiquidGlassTheme.auroraBackdrop(isDark())
         bottomNavBar.background = LiquidGlassTheme.glassCard(this, isDark(), 26f)
@@ -610,6 +744,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
         pageContainer.addView(mascotLessonBtn)
+        pageContainer.addView(spaceH(10))
+        pageContainer.addView(buildVideoCallCard())
         pageContainer.addView(spaceH(18))
 
         // Mode Belajar (Horizontal Pills)
@@ -2164,6 +2300,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         answerCard.addView(spaceH(10))
         answerCard.addView(speakTutorBtn)
         pageContainer.addView(answerCard)
+        pageContainer.addView(spaceH(10))
+        pageContainer.addView(buildVideoCallCard())
 
         fun executeQuery(qText: String) {
             if (qText.trim().isEmpty()) return
