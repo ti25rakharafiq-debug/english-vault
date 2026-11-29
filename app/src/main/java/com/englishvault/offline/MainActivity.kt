@@ -193,6 +193,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private var voicePreferOffline = true
+
     private fun startVoiceListeningInternal() {
         try {
             speechRecognizer?.destroy()
@@ -201,7 +203,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLangCode)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                if (voicePreferOffline) {
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                }
             }
             speechRecognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
@@ -212,6 +216,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
+                    if (voicePreferOffline && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        voicePreferOffline = false
+                        startVoiceListeningInternal()
+                        return
+                    }
                     onVoiceTranscriptCallback?.invoke("⚠️ Suara tidak tertangkap (kode $error). Ketuk tombol Voice untuk ulang.", true)
                 }
                 override fun onResults(results: Bundle?) {
@@ -597,7 +606,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } else {
             evPrevTab = activeTab
         }
-        openMascotVideoCall() // EV_CALL_HOOK
         rootLayout.background = LiquidGlassTheme.auroraBackdrop(isDark())
         bottomNavBar.background = LiquidGlassTheme.glassCard(this, isDark(), 26f)
         pageContainer.removeAllViews()

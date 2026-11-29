@@ -645,7 +645,10 @@ class MascotVideoCallDialog(
         close.gravity = Gravity.CENTER
         close.setPadding(dp(30), dp(12), dp(30), dp(12))
         close.background = LiquidGlassTheme.glassPill(activity, "#16A34A", "#4ADE80", 20f)
-        close.setOnClickListener { dismiss() }
+        close.setOnClickListener {
+            ui.removeCallbacksAndMessages(null)
+            dismiss()
+        }
         LiquidGlassTheme.attachSpringTouch(close)
         val closeLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         closeLp.topMargin = dp(10)
