@@ -258,7 +258,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var evPrevTab = 0
     private var videoCallDialog: MascotVideoCallDialog? = null
 
-    private fun openMascotVideoCall() {
+    fun openMascotVideoCall() {
         if (isFinishing || isDestroyed) return
         if (isElephantMenuShowing()) dismissElephantMenu()
         videoCallDialog?.let {
@@ -337,6 +337,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val calls = db.getStat("videocall_calls", "0")
         val best = db.getStat("videocall_best", "0")
         val card = LinearLayout(this).apply {
+            tag = ElephantCallLauncher.CARD_TAG
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))

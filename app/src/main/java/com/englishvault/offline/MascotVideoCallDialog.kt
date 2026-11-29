@@ -77,6 +77,13 @@ class MascotVideoCallDialog(
 
     var onClosed: (() -> Unit)? = null
 
+    companion object {
+        @JvmStatic
+        fun show(activity: Activity) {
+            (activity as? MainActivity)?.openMascotVideoCall()
+        }
+    }
+
     private val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar)
     private val ui = Handler(Looper.getMainLooper())
 
