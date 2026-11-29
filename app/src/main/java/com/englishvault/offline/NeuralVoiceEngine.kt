@@ -5,7 +5,10 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Handler
+import android.os.Build
 import android.os.Looper
+import android.util.Log
+import android.widget.Toast
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
@@ -30,6 +33,8 @@ object NeuralVoiceEngine {
         TRANSLATE(speakerId = 12, speed = 0.98f, addThinkingFiller = false)
     }
 
+    private const val TAG = "NeuralVoice"
+    @Volatile private var initFailed = false
     @Volatile private var tts: OfflineTts? = null
     @Volatile private var initializing = false
     private val executor = Executors.newSingleThreadExecutor()
@@ -39,38 +44,88 @@ object NeuralVoiceEngine {
 
     fun isReady(): Boolean = tts != null
 
+    private fun reportError(ctx: Context, msg: String, t: Throwable?) {
+        if (t != null) Log.e(TAG, msg, t) else Log.e(TAG, msg)
+        mainHandler.post {
+            try {
+                Toast.makeText(ctx, ("NeuralVoice: " + msg).take(200), Toast.LENGTH_LONG).show()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     fun initAsync(context: Context) {
-        if (tts != null || initializing) return
+        if (tts != null || initializing || initFailed) return
         initializing = true
         val appCtx = context.applicationContext
+        Log.i(TAG, "initAsync: mulai, abi=${Build.SUPPORTED_ABIS.joinToString()}")
         executor.execute {
+            val t0 = System.currentTimeMillis()
             try {
-                val modelDir = File(appCtx.filesDir, "tts_model")
-                if (!File(modelDir, "en_US-libritts_r-medium.onnx").exists()) {
-                    copyAssetFolder(appCtx, "tts_model", modelDir)
+                try {
+                    System.loadLibrary("sherpa-onnx-jni")
+                    Log.i(TAG, "native lib sherpa-onnx-jni OK")
+                } catch (e: UnsatisfiedLinkError) {
+                    initFailed = true
+                    reportError(appCtx, "load libsherpa-onnx-jni gagal: ${e.message}", e)
+                    return@execute
                 }
+
+                val bundled = appCtx.assets.list("tts_model")
+                Log.i(TAG, "assets/tts_model: ${bundled?.joinToString() ?: "null"}")
+                if (bundled == null || bundled.isEmpty()) {
+                    initFailed = true
+                    reportError(appCtx, "assets/tts_model kosong, model tidak ter-bundle di APK", null)
+                    return@execute
+                }
+
+                val modelDir = File(appCtx.filesDir, "tts_model")
+                val marker = File(modelDir, ".copy_ok")
                 val onnxFile = File(modelDir, "en_US-libritts_r-medium.onnx")
                 val tokensFile = File(modelDir, "tokens.txt")
                 val dataDir = File(modelDir, "espeak-ng-data")
-                if (onnxFile.exists() && tokensFile.exists()) {
-                    val vits = OfflineTtsVitsModelConfig(
-                        model = onnxFile.absolutePath,
-                        tokens = tokensFile.absolutePath,
-                        dataDir = if (dataDir.exists()) dataDir.absolutePath else "",
-                        noiseScale = 0.667f,
-                        noiseScaleW = 0.8f,
-                        lengthScale = 1.0f
+
+                if (!marker.exists() || !onnxFile.exists() || !tokensFile.exists() || !dataDir.isDirectory) {
+                    Log.i(TAG, "salin model -> ${modelDir.absolutePath} (marker=${marker.exists()})")
+                    modelDir.deleteRecursively()
+                    copyAssetFolder(appCtx, "tts_model", modelDir)
+                    Log.i(
+                        TAG,
+                        "salin selesai ${System.currentTimeMillis() - t0}ms onnx=${onnxFile.length()}B " +
+                            "tokens=${tokensFile.exists()} espeak=${dataDir.isDirectory}"
                     )
-                    val modelCfg = OfflineTtsModelConfig(
-                        vits = vits,
-                        numThreads = 2,
-                        debug = false,
-                        provider = "cpu"
-                    )
-                    tts = OfflineTts(config = OfflineTtsConfig(model = modelCfg))
+                    if (onnxFile.length() < 1_000_000L || !tokensFile.exists() || !dataDir.isDirectory) {
+                        initFailed = true
+                        reportError(appCtx, "hasil salin tidak lengkap (onnx/tokens/espeak-ng-data)", null)
+                        return@execute
+                    }
+                    marker.writeText("ok")
+                } else {
+                    Log.i(TAG, "model sudah lengkap di ${modelDir.absolutePath}, onnx=${onnxFile.length()}B")
                 }
-            } catch (_: Throwable) {
+
+                val vits = OfflineTtsVitsModelConfig(
+                    model = onnxFile.absolutePath,
+                    tokens = tokensFile.absolutePath,
+                    dataDir = dataDir.absolutePath,
+                    noiseScale = 0.667f,
+                    noiseScaleW = 0.8f,
+                    lengthScale = 1.0f
+                )
+                val modelCfg = OfflineTtsModelConfig(
+                    vits = vits,
+                    numThreads = 2,
+                    debug = false,
+                    provider = "cpu"
+                )
+                Log.i(TAG, "membuat OfflineTts ...")
+                val created = OfflineTts(config = OfflineTtsConfig(model = modelCfg))
+                tts = created
+                Log.i(TAG, "READY sampleRate=${created.sampleRate()} total=${System.currentTimeMillis() - t0}ms")
+            } catch (t: Throwable) {
                 tts = null
+                initFailed = true
+                reportError(appCtx, "init GAGAL: ${t.javaClass.simpleName}: ${t.message}", t)
             } finally {
                 initializing = false
             }
@@ -96,7 +151,12 @@ object NeuralVoiceEngine {
         onDone: (() -> Unit)? = null
     ): Boolean {
         initAsync(context)
-        val engine = tts ?: return false
+        val engine = tts
+        if (engine == null) {
+            Log.i(TAG, "speak: engine belum siap (initializing=$initializing, failed=$initFailed) -> fallback TTS bawaan")
+            return false
+        }
+        val appCtx = context.applicationContext
         val clean = rawText.replace(Regex("[\\p{So}\\p{Cn}]"), "").trim()
         if (clean.isEmpty()) {
             onStart?.let { mainHandler.post(it) }
@@ -106,6 +166,7 @@ object NeuralVoiceEngine {
 
         val gen = playGen.incrementAndGet()
         stopAudioOnly()
+        Log.i(TAG, "speak: persona=${persona.name} sid=${persona.speakerId} len=${clean.length} slow=$slow conv=$conversational gen=$gen")
 
         executor.execute {
             try {
@@ -115,12 +176,16 @@ object NeuralVoiceEngine {
                 val finalSpeed = if (slow) persona.speed * 0.80f else persona.speed
 
                 for ((idx, chunk) in chunks.withIndex()) {
-                    if (playGen.get() != gen) return@execute
+                    if (playGen.get() != gen) {
+                        Log.i(TAG, "speak: dibatalkan (gen berubah) di chunk $idx")
+                        return@execute
+                    }
                     val audio = engine.generate(
                         text = chunk.text,
                         sid = persona.speakerId,
                         speed = finalSpeed
                     )
+                    Log.i(TAG, "speak: chunk $idx -> ${audio.samples.size} sampel")
                     for (s in audio.samples) fullSamples.add(s)
                     if (idx < chunks.lastIndex && chunk.pauseMs > 0) {
                         val silenceCount = (sampleRate * chunk.pauseMs) / 1000
@@ -128,9 +193,13 @@ object NeuralVoiceEngine {
                     }
                 }
 
-                if (playGen.get() != gen || fullSamples.isEmpty()) return@execute
+                if (playGen.get() != gen || fullSamples.isEmpty()) {
+                    Log.w(TAG, "speak: tidak diputar (gen berubah atau sampel kosong, n=${fullSamples.size})")
+                    return@execute
+                }
                 playPcmFloat(fullSamples, sampleRate, gen, onStart)
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                reportError(appCtx, "speak GAGAL: ${t.javaClass.simpleName}: ${t.message}", t)
             } finally {
                 if (playGen.get() == gen) {
                     onDone?.let { mainHandler.post(it) }
@@ -218,7 +287,9 @@ object NeuralVoiceEngine {
             return
         }
         onStart?.let { mainHandler.post(it) }
+        Log.i(TAG, "play: samples=${pcm16.size} sr=$sampleRate trackState=${track.state} dur=${(pcm16.size * 1000L) / sampleRate}ms")
         track.play()
+        Log.i(TAG, "play: playState=${track.playState}")
         val durationMs = (pcm16.size * 1000L) / sampleRate
         Thread.sleep(durationMs + 120L)
         if (playGen.get() == gen) stopAudioOnly()
