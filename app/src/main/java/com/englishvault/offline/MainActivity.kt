@@ -125,6 +125,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
         setContentView(mascotHost)
+        NeuralVoiceEngine.initAsync(this)
         installElephantMascot(mascotHost)
 
         handleWidgetIntent(intent)
@@ -251,12 +252,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         speechRecognizer?.destroy()
         tts?.stop()
         tts?.shutdown()
+        NeuralVoiceEngine.stop()
         super.onDestroy()
         evTts?.shutdown()  // EV_TRANSLATE_PATCH
     }
 
     private fun speakEnglish(text: String, pitch: Float = 1.0f, rate: Float = 0.96f) {
+        val persona = NeuralVoiceEngine.personaFromPitchRate(pitch, rate)
+        val isChat = pitch != 1.0f || rate != 0.96f
+        if (NeuralVoiceEngine.speak(this, text, persona = persona, conversational = isChat)) return
         if (ttsReady && tts != null) {
+            tts?.setPitch(pitch)
+            tts?.setSpeechRate(rate)
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "EV_TTS")
         } else {
             Toast.makeText(this, "Audio: \"$text\"", Toast.LENGTH_SHORT).show()
@@ -281,6 +288,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
 
             override fun stopSpeaking() {
+                NeuralVoiceEngine.stop()
                 try {
                     tts?.stop()
                     tts?.setPitch(1.0f)
@@ -311,6 +319,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun vcSpeak(text: String, slow: Boolean, onSpeechStart: () -> Unit, onSpeechDone: () -> Unit) {
+        if (NeuralVoiceEngine.speak(this@MainActivity, text, persona = NeuralVoiceEngine.Persona.GAJAH, slow = slow, conversational = true, onStart = onSpeechStart, onDone = onSpeechDone)) return
         val engine = tts
         if (!ttsReady || engine == null) {
             runOnUiThread { onSpeechStart() }
