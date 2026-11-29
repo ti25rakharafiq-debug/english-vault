@@ -1558,4 +1558,30 @@ object IdToEnEngine {
             return text + endCh
         }
     }
+
+    @Volatile
+    private var cachedEngine: IdEnEngine? = null
+
+    private fun engine(): IdEnEngine {
+        cachedEngine?.let { return it }
+        synchronized(this) {
+            cachedEngine?.let { return it }
+            val stream = IdToEnEngine::class.java.classLoader?.getResourceAsStream("assets/id_en_grammar_lexicon.tsv")
+                ?: IdToEnEngine::class.java.getResourceAsStream("/assets/id_en_grammar_lexicon.tsv")
+            val lex = if (stream != null) {
+                stream.bufferedReader(Charsets.UTF_8).use { IdEnLexicon.parse(it.lineSequence()) }
+            } else {
+                IdEnLexicon.EMPTY
+            }
+            val inst = IdEnEngine(lex)
+            cachedEngine = inst
+            return inst
+        }
+    }
+
+    fun score(text: String): Double = IdEnScorer.score(text)
+
+    fun translate(raw: String, gloss: (String) -> String? = { null }): String =
+        engine().translate(raw, gloss)
+
 }
