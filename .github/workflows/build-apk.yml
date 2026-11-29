@@ -19,7 +19,12 @@ jobs:
       - name: Download Sherpa-ONNX AAR & Neural Multi-Speaker TTS Model
         run: |
           mkdir -p app/libs app/src/main/assets/tts_model
-          curl -fL --retry 3 -o app/libs/sherpa-onnx-v1.10.30.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.10.30/sherpa-onnx-v1.10.30.aar
+          AAR_URL=$(curl -fsSL https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/latest \
+            | grep -oE '"browser_download_url":\s*"[^"]*sherpa-onnx-[0-9.]+\.aar"' \
+            | head -n 1 | cut -d'"' -f4)
+          echo "Downloading AAR from: $AAR_URL"
+          curl -fL --retry 3 -o app/libs/sherpa-onnx.aar "$AAR_URL"
+
           curl -fL --retry 3 -o /tmp/vits-vctk.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2
           tar -xjf /tmp/vits-vctk.tar.bz2 -C /tmp
           cp -r /tmp/vits-piper-en_US-libritts_r-medium/* app/src/main/assets/tts_model/
