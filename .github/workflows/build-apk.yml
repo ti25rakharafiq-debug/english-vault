@@ -16,7 +16,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Download Sherpa-ONNX AAR & Neural Multi-Speaker TTS Model
+      - name: Download Sherpa-ONNX AAR & VITS VCTK Multi-Speaker Model
         run: |
           mkdir -p app/libs app/src/main/assets/tts_model
           AAR_URL=$(curl -fsSL https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/latest \
@@ -25,9 +25,9 @@ jobs:
           echo "Downloading AAR from: $AAR_URL"
           curl -fL --retry 3 -o app/libs/sherpa-onnx.aar "$AAR_URL"
 
-          curl -fL --retry 3 -o /tmp/vits-vctk.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2
+          curl -fL --retry 3 -o /tmp/vits-vctk.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-vctk.tar.bz2
           tar -xjf /tmp/vits-vctk.tar.bz2 -C /tmp
-          cp -r /tmp/vits-piper-en_US-libritts_r-medium/* app/src/main/assets/tts_model/
+          cp -r /tmp/vits-vctk/* app/src/main/assets/tts_model/
           ls -lh app/libs/ app/src/main/assets/tts_model/
       - name: Build Release APK
         run: gradle assembleRelease --no-daemon
