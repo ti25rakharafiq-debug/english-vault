@@ -1,6 +1,7 @@
 package com.englishvault.offline
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -546,10 +547,12 @@ class FloatingElephantMascotView @JvmOverloads constructor(
     }
 
     private fun openElephantShortcutMenu() {
-        val act = ElephantCallLauncher.findActivity(context) ?: return
+        var ctx: Context? = context
+        while (ctx is android.content.ContextWrapper && ctx !is Activity) ctx = ctx.baseContext
+        val act = ctx as? Activity ?: return
         if (act.isFinishing) return
         val items = arrayOf(
-            ElephantCallLauncher.MENU_LABEL,
+            "📞 Video Call Gajah",
             "📚 Belajar & Grammar",
             "🗣️ Slang & Bahasa Asli",
             "🎮 Game Bahasa Inggris",
@@ -561,7 +564,10 @@ class FloatingElephantMascotView @JvmOverloads constructor(
             .setItems(items) { dlg, which ->
                 dlg.dismiss()
                 val chosen = items.getOrElse(which) { "" }
-                if (ElephantCallLauncher.handleMenuLabel(act, chosen)) return@setItems
+                if (chosen == "📞 Video Call Gajah") {
+                    (act as? MainActivity)?.openMascotVideoCall()
+                    return@setItems
+                }
                 if (act is MainActivity) {
                     val tabIndex = when (which) {
                         1 -> 0

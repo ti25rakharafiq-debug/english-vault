@@ -337,7 +337,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val calls = db.getStat("videocall_calls", "0")
         val best = db.getStat("videocall_best", "0")
         val card = LinearLayout(this).apply {
-            tag = ElephantCallLauncher.CARD_TAG
+            tag = "ev_elephant_call_card"
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -597,7 +597,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } else {
             evPrevTab = activeTab
         }
-        ElephantCallLauncher.scheduleQuickCard(this@MainActivity) // EV_CALL_HOOK
+        openMascotVideoCall() // EV_CALL_HOOK
         rootLayout.background = LiquidGlassTheme.auroraBackdrop(isDark())
         bottomNavBar.background = LiquidGlassTheme.glassCard(this, isDark(), 26f)
         pageContainer.removeAllViews()
