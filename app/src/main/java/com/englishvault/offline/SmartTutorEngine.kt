@@ -163,16 +163,93 @@ object SmartTutorEngine {
         return sb.toString().trim()
     }
 
-    fun translateSentenceOffline(input: String, db: EnglishLexiconDb): Pair<String, List<VocabEntry>> {
+    // EV_TRANSLATE_PATCH: terjemah dua arah offline (ID <-> EN)
+    /** Arah terakhir yang dipakai translateSentenceOffline: "ID_TO_EN" atau "EN_TO_ID". */
+    var lastDirection: String = "EN_TO_ID"
+        private set
+
+    private fun biIdMatches(e: VocabEntry, w: String): Boolean =
+        e.indonesian.split('/', ';', ',').any { it.trim().equals(w, ignoreCase = true) }
+
+    private fun biClean(s: String): String =
+        s.substringBefore("/").substringBefore(";").substringBefore(",")
+            .replace(Regex("\\s*\\([^)]*\\)"), "").trim()
+
+    private fun biPosTag(pos: Any?): String {
+        val p = (pos?.toString() ?: "").trim().lowercase()
+        return when {
+            p.startsWith("adj") -> "adj|"
+            p.startsWith("adv") -> "adv|"
+            p.startsWith("v") -> "v|"
+            p.startsWith("n") -> "n|"
+            else -> ""
+        }
+    }
+
+    /** gloss EN -> ID: isValidEnglishWord lalu searchDictionary. Diberi penanda kelas kata ("n|rumah"). */
+    private fun biGlossEnToId(db: EnglishLexiconDb): (String) -> String? = { w ->
+        val word = w.trim().lowercase()
+        val e = db.isValidEnglishWord(word)
+            ?: db.searchDictionary(word, 6).firstOrNull { it.english.equals(word, ignoreCase = true) }
+        if (e == null) null else {
+            val id = biClean(e.indonesian)
+            if (id.isBlank()) null else biPosTag(e.pos) + id
+        }
+    }
+
+    /** gloss ID -> EN: searchDictionary (cocokkan kolom indonesian). */
+    private fun biGlossIdToEn(db: EnglishLexiconDb): (String) -> String? = { w ->
+        val word = w.trim().lowercase()
+        val e = db.searchDictionary(word, 8).firstOrNull { biIdMatches(it, word) }
+        if (e == null) null else biClean(e.english).ifBlank { null }
+    }
+
+    /** mode: "AUTO" | "ID_TO_EN" | "EN_TO_ID". Mengembalikan "ID_TO_EN" atau "EN_TO_ID". */
+    fun detectDirection(input: String, db: EnglishLexiconDb, mode: String = "AUTO"): String {
+        val m = mode.trim().uppercase().replace("->", "_TO_").replace("→", "_TO_").replace(" ", "")
+        if (m == "ID_TO_EN" || m == "EN_TO_ID") return m
+        val clean = input.trim()
+        if (clean.isEmpty()) return "EN_TO_ID"
+
+        val enScore = try { EnToIdEngine.score(clean) } catch (e: Exception) { 0.0 }
+        val idScore = try { IdToEnEngine.score(clean) } catch (e: Exception) { 0.0 }
+        if (kotlin.math.abs(enScore - idScore) >= 0.08) {
+            return if (idScore > enScore) "ID_TO_EN" else "EN_TO_ID"
+        }
+
+        // skor mepet / rendah -> tentukan lewat kamus lokal
+        val toks = clean.split(Regex("[^A-Za-z'’-]+")).filter { it.length > 1 }.take(8)
+        var enHit = 0
+        var idHit = 0
+        for (t in toks) {
+            if (db.isValidEnglishWord(t.lowercase()) != null) enHit++
+            if (db.searchDictionary(t, 5).any { biIdMatches(it, t) }) idHit++
+        }
+        return when {
+            idHit > enHit -> "ID_TO_EN"
+            enHit > idHit -> "EN_TO_ID"
+            else -> if (idScore > enScore) "ID_TO_EN" else "EN_TO_ID"
+        }
+    }
+
+    fun translateSentenceOffline(input: String, db: EnglishLexiconDb, mode: String = "AUTO"): Pair<String, List<VocabEntry>> {
         val clean = input.trim()
         if (clean.isEmpty()) return "" to emptyList()
 
+        val auto = mode.trim().isEmpty() || mode.trim().equals("AUTO", ignoreCase = true)
+        val dir = detectDirection(clean, db, mode)
+        lastDirection = dir
+
         val matches = db.searchDictionary(clean, 25)
         val exactMatch = matches.firstOrNull {
-            it.english.equals(clean, ignoreCase = true) || it.indonesian.equals(clean, ignoreCase = true)
+            val e = it.english.equals(clean, ignoreCase = true)
+            val i = it.indonesian.equals(clean, ignoreCase = true)
+            if (auto) (e || i) else if (dir == "EN_TO_ID") e else i
         }
         if (exactMatch != null) {
-            val translated = if (exactMatch.english.equals(clean, ignoreCase = true)) {
+            val toId = if (auto) exactMatch.english.equals(clean, ignoreCase = true) else dir == "EN_TO_ID"
+            lastDirection = if (toId) "EN_TO_ID" else "ID_TO_EN"
+            val translated = if (toId) {
                 "${exactMatch.indonesian} (${exactMatch.pos} • ${exactMatch.level})"
             } else {
                 "${exactMatch.english} (${exactMatch.pos} • ${exactMatch.level})"
@@ -180,26 +257,15 @@ object SmartTutorEngine {
             return translated to matches
         }
 
-        val words = clean.split(Regex("\\s+"))
-        if (words.size > 1) {
-            val translatedWords = words.map { rawWord ->
-                val stripped = rawWord.replace(Regex("[^a-zA-Z0-9'-]"), "")
-                val punct = rawWord.substringAfter(stripped, "")
-                val hit = db.searchDictionary(stripped, 1).firstOrNull {
-                    it.english.equals(stripped, ignoreCase = true) || it.indonesian.equals(stripped, ignoreCase = true)
-                }
-                if (hit != null) {
-                    val core = if (hit.english.equals(stripped, ignoreCase = true)) {
-                        hit.indonesian.substringBefore("/").substringBefore(";").trim()
-                    } else {
-                        hit.english
-                    }
-                    core + punct
-                } else {
-                    rawWord
-                }
-            }
-            return translatedWords.joinToString(" ") to matches
+        val out = try {
+            if (dir == "ID_TO_EN") IdToEnEngine.translate(clean, biGlossIdToEn(db))
+            else EnToIdEngine.translate(clean, biGlossEnToId(db))
+        } catch (e: Exception) {
+            ""
+        }
+        val single = !clean.contains(' ')
+        if (out.isNotBlank() && !(single && out.equals(clean, ignoreCase = true))) {
+            return out.trim() to matches
         }
 
         val topFallback = matches.firstOrNull()

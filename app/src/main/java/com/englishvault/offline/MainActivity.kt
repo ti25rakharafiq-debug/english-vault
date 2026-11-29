@@ -252,6 +252,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
+        evTts?.shutdown()  // EV_TRANSLATE_PATCH
     }
 
     private fun speakEnglish(text: String, pitch: Float = 1.0f, rate: Float = 0.96f) {
@@ -1954,6 +1955,66 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     // ==================== TAB 3: TRANSLATE & KAMUS 100.000++ KATA ====================
+    // EV_TRANSLATE_PATCH: state + TTS arah-target + salin
+    private var evTranslateMode: String = "AUTO"
+    private var evLastResult: String = ""
+    private var evLastLang: String = "id-ID"
+    private var evTts: android.speech.tts.TextToSpeech? = null
+    private var evTtsReady = false
+    private var evTtsPending: (() -> Unit)? = null
+
+    private fun evToast(msg: String) {
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun evCleanResult(s: String): String {
+        val t = s.replace(Regex("\\s*\\([^()]*•[^()]*\\)\\s*$"), "").trim()
+        return if (t.startsWith("Hasil terdekat") || t.startsWith("Kata belum ditemukan")) "" else t
+    }
+
+    private fun evSpeak(text: String, langTag: String) {
+        if (text.isBlank()) {
+            evToast("Belum ada hasil untuk dibacakan")
+            return
+        }
+        val job: () -> Unit = {
+            val t = evTts
+            if (t != null) {
+                val r = t.setLanguage(java.util.Locale.forLanguageTag(langTag))
+                if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA ||
+                    r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
+                    evToast("Suara $langTag belum tersedia di perangkat")
+                } else {
+                    t.stop()
+                    t.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "ev_translate")
+                }
+            }
+        }
+        if (evTtsReady) {
+            job()
+            return
+        }
+        evTtsPending = job
+        if (evTts == null) {
+            evTts = android.speech.tts.TextToSpeech(applicationContext) { status ->
+                evTtsReady = (status == android.speech.tts.TextToSpeech.SUCCESS)
+                val p = evTtsPending
+                evTtsPending = null
+                if (evTtsReady) runOnUiThread { p?.invoke() } else evToast("Text-to-Speech tidak tersedia")
+            }
+        }
+    }
+
+    private fun evCopy(text: String) {
+        if (text.isBlank()) {
+            evToast("Belum ada hasil untuk disalin")
+            return
+        }
+        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("terjemahan", text))
+        evToast("📋 Hasil disalin")
+    }
+
     private fun renderTranslateTab() {
         pageContainer.addView(TextView(this).apply {
             text = "Kamus & Translate"
@@ -2010,14 +2071,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             )
         }
 
+        // EV_TRANSLATE_PATCH: status mic terpisah (tidak ikut diterjemahkan) + refresh saat arah diganti
+        val evMicStatusTv = TextView(this).apply {
+            textSize = 12f
+            setTextColor(secondaryText())
+            setPadding(dp(4), 0, 0, dp(6))
+            visibility = View.GONE
+        }
+        var evRefresh: () -> Unit = {}
         mediaBar.addView(makeActionChip("📷 Kamera", "#220284C7", "#38BDF8") { launchCameraScan(handleBitmapForTranslate) })
         mediaBar.addView(spaceW(6))
         mediaBar.addView(makeActionChip("🖼️ Galeri", "#2210B981", "#34D399") { launchGalleryScan(handleBitmapForTranslate) })
         mediaBar.addView(spaceW(6))
         mediaBar.addView(makeActionChip("🎙️ Voice EN", "#228B5CF6", "#A78BFA") {
             startVoiceSession("en-US") { transcript, isFinal ->
-                inputEt.setText(transcript)
-                if (isFinal && !transcript.startsWith("⚠️")) {
+                if (transcript.startsWith("🎙") || transcript.startsWith("⚠️")) {
+                    evMicStatusTv.text = transcript
+                    evMicStatusTv.visibility = View.VISIBLE
+                } else {
+                    evMicStatusTv.visibility = View.GONE
+                    inputEt.setText(transcript)
+                }
+                if (isFinal && !transcript.startsWith("⚠️") && !transcript.startsWith("🎙")) {
                     transcriptHistory.add(0, "🇺🇸 [EN] $transcript")
                 }
             }
@@ -2025,13 +2100,54 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         mediaBar.addView(spaceW(6))
         mediaBar.addView(makeActionChip("🎙️ Voice ID", "#22F59E0B", "#FBBF24") {
             startVoiceSession("id-ID") { transcript, isFinal ->
-                inputEt.setText(transcript)
-                if (isFinal && !transcript.startsWith("⚠️")) {
+                if (transcript.startsWith("🎙") || transcript.startsWith("⚠️")) {
+                    evMicStatusTv.text = transcript
+                    evMicStatusTv.visibility = View.VISIBLE
+                } else {
+                    evMicStatusTv.visibility = View.GONE
+                    inputEt.setText(transcript)
+                }
+                if (isFinal && !transcript.startsWith("⚠️") && !transcript.startsWith("🎙")) {
                     transcriptHistory.add(0, "🇮🇩 [ID] $transcript")
                 }
             }
         })
         pageContainer.addView(mediaBar)
+        pageContainer.addView(spaceH(10))
+        // EV_TRANSLATE_PATCH: label status mic + tombol arah terjemahan
+        pageContainer.addView(evMicStatusTv)
+        val evModeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val evModeBtns = ArrayList<Pair<String, TextView>>()
+        fun evStyleModes() {
+            evModeBtns.forEach { (k, v) ->
+                val on = k == evTranslateMode
+                v.setTextColor(if (on) primaryText() else secondaryText())
+                v.background = LiquidGlassTheme.glassPill(
+                    this@MainActivity,
+                    if (on) "#554F46E5" else "#1A94A3B8",
+                    if (on) "#AA4F46E5" else "#3394A3B8",
+                    12f
+                )
+            }
+        }
+        listOf("AUTO" to "🌐 AUTO", "ID_TO_EN" to "ID → EN", "EN_TO_ID" to "EN → ID").forEachIndexed { idx, (key, label) ->
+            val b = TextView(this).apply {
+                text = label
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+            }
+            b.setOnClickListener {
+                evTranslateMode = key
+                evStyleModes()
+                evRefresh()
+            }
+            evModeBtns.add(key to b)
+            if (idx > 0) evModeRow.addView(spaceW(6))
+            evModeRow.addView(b)
+        }
+        evStyleModes()
+        pageContainer.addView(evModeRow)
         pageContainer.addView(spaceH(10))
 
         val resultCard = LinearLayout(this).apply {
@@ -2046,7 +2162,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setTextColor(primaryText())
         }
         val speakResBtn = TextView(this).apply {
-            text = "🔊 Dengarkan"
+            text = "🔊 Dengarkan Hasil"
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setPadding(dp(10), dp(6), dp(10), dp(6))
@@ -2056,7 +2172,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         resultCard.addView(resultTv)
         resultCard.addView(spaceH(8))
-        resultCard.addView(speakResBtn)
+        val evCopyBtn = TextView(this).apply {
+            text = "📋 Salin"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setTextColor(Color.parseColor("#0284C7"))
+            background = LiquidGlassTheme.glassPill(this@MainActivity, "#220284C7", "#440284C7", 12f)
+            visibility = View.GONE
+            setOnClickListener { evCopy(evLastResult) }
+        }
+        val evActionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        evActionRow.addView(speakResBtn)
+        evActionRow.addView(spaceW(8))
+        evActionRow.addView(evCopyBtn)
+        resultCard.addView(evActionRow)
         pageContainer.addView(resultCard)
         pageContainer.addView(spaceH(14))
 
@@ -2067,7 +2197,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             matchesHolder.removeAllViews()
             if (q.trim().isEmpty()) {
                 resultTv.text = "Ketik kata di atas untuk melihat terjemahan & contoh kalimat..."
-                speakResBtn.visibility = View.GONE
+                speakResBtn.visibility = View.GONE; evCopyBtn.visibility = View.GONE
                 val wotd = db.getWordOfTheDay()
                 matchesHolder.addView(TextView(this@MainActivity).apply {
                     text = "Kata Hari Ini: ${wotd.english} = ${wotd.indonesian}"
@@ -2077,10 +2207,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 return
             }
 
-            val (translated, list) = SmartTutorEngine.translateSentenceOffline(q, db)
+            val (translated, list) = SmartTutorEngine.translateSentenceOffline(q, db, evTranslateMode)
             resultTv.text = translated
-            speakResBtn.visibility = View.VISIBLE
-            speakResBtn.setOnClickListener { speakEnglish(q) }
+            evLastResult = evCleanResult(translated)
+            evLastLang = if (SmartTutorEngine.lastDirection == "ID_TO_EN") "en-US" else "id-ID"
+            speakResBtn.visibility = View.VISIBLE; evCopyBtn.visibility = View.VISIBLE
+            speakResBtn.setOnClickListener { evSpeak(evLastResult, evLastLang) }
 
             for (v in list.take(25)) {
                 val row = LinearLayout(this).apply {
@@ -2115,6 +2247,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 matchesHolder.addView(spaceH(8))
             }
         }
+        evRefresh = { updateSearch(inputEt.text.toString()) }
 
         inputEt.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

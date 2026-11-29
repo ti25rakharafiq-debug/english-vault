@@ -1,0 +1,837 @@
+# EnglishVault - leksikon & tata bahasa ID->EN (kolom dipisah TAB): kunci<TAB>POS<TAB>inggris<TAB>atribut
+# POS: PRON N NAME V ADJ ADV PREP CONJ DET NUM CLF DEM REL COP PART WH NEG ASP MODAL TIME PHR IRR(bentuk tak beraturan)
+# Berkas ini 100% terpisah dari en_id_grammar_lexicon.tsv milik Akun B.
+# ===== PRONOUN =====
+aku	PRON	I	obj=me;poss=my;p=1;n=s
+saya	PRON	I	obj=me;poss=my;p=1;n=s
+gue	PRON	I	obj=me;poss=my;p=1;n=s
+kamu	PRON	you	obj=you;poss=your;p=2;n=s
+engkau	PRON	you	obj=you;poss=your;p=2;n=s
+kau	PRON	you	obj=you;poss=your;p=2;n=s
+anda	PRON	you	obj=you;poss=your;p=2;n=s
+kalian	PRON	you	obj=you;poss=your;p=2;n=p
+dia	PRON	he/she	obj=him/her;poss=his/her;p=3;n=s
+ia	PRON	he/she	obj=him/her;poss=his/her;p=3;n=s
+beliau	PRON	he/she	obj=him/her;poss=his/her;p=3;n=s
+kami	PRON	we	obj=us;poss=our;p=1;n=p
+kita	PRON	we	obj=us;poss=our;p=1;n=p
+mereka	PRON	they	obj=them;poss=their;p=3;n=p
+# ===== DEM / REL / COP / PART =====
+ini	DEM	this	pl=these
+itu	DEM	that	det=the;pl=those
+yang	REL	that	
+adalah	COP	is	
+ialah	COP	is	
+merupakan	COP	is	
+apakah	PART	?	
+# ===== WH =====
+apa	WH	what	kind=np;det
+siapa	WH	who	kind=np
+mana	WH	which	kind=np;det
+yang mana	WH	which	kind=np;det
+berapa	WH	how many	kind=qty
+di mana	WH	where	kind=adv
+ke mana	WH	where	kind=adv;impl=go
+dari mana	WH	where	kind=adv;strand=from
+kapan	WH	when	kind=adv
+mengapa	WH	why	kind=adv
+kenapa	WH	why	kind=adv
+bagaimana	WH	how	kind=adv
+gimana	WH	how	kind=adv
+jam berapa	WH	what time	kind=adv
+berapa lama	WH	how long	kind=adv
+# ===== NEG / ASP / MODAL =====
+tidak	NEG	not	kind=do
+tak	NEG	not	kind=do
+nggak	NEG	not	kind=do
+gak	NEG	not	kind=do
+bukan	NEG	not	kind=be
+belum	NEG	not	kind=belum
+jangan	NEG	not	kind=jangan
+sudah	ASP	already	as=perf
+telah	ASP	already	as=perf
+sedang	ASP	-	as=prog
+akan	ASP	will	as=fut
+bakal	ASP	will	as=fut
+masih	ASP	still	as=still
+baru saja	ASP	just	as=just
+bisa	MODAL	can	type=real;past=could
+dapat	MODAL	can	type=real;past=could
+mampu	MODAL	can	type=real;past=could
+boleh	MODAL	may	type=real;negen=must
+harus	MODAL	must	type=real;pastsemi=have
+wajib	MODAL	must	type=real;pastsemi=have
+sebaiknya	MODAL	should	type=real
+seharusnya	MODAL	should	type=real
+perlu	MODAL	need	type=semi
+mau	MODAL	want	type=semi
+ingin	MODAL	want	type=semi
+hendak	MODAL	want	type=semi
+# ===== PREP =====
+di	PREP	at	loc
+ke	PREP	to	
+dari	PREP	from	than
+untuk	PREP	for	
+bagi	PREP	for	
+dengan	PREP	with	
+tanpa	PREP	without	
+pada	PREP	at	
+dalam	PREP	in	
+oleh	PREP	by	
+tentang	PREP	about	
+mengenai	PREP	about	
+sampai	PREP	until	
+hingga	PREP	until	
+sejak	PREP	since	
+selama	PREP	during	
+menuju	PREP	toward	
+seperti	PREP	like	
+antara	PREP	between	
+sekitar	PREP	around	
+di dalam	PREP	inside	
+di atas	PREP	above	
+di bawah	PREP	under	
+di depan	PREP	in front of	
+di belakang	PREP	behind	
+di samping	PREP	beside	
+di antara	PREP	between	
+di dekat	PREP	near	
+di luar	PREP	outside	
+# ===== CONJ =====
+dan	CONJ	and	coord
+serta	CONJ	and	coord
+atau	CONJ	or	coord
+tetapi	CONJ	but	clause
+tapi	CONJ	but	clause
+namun	CONJ	but	clause
+kemudian	CONJ	then	clause
+lalu	CONJ	and then	clause
+sehingga	CONJ	so	clause
+maka	CONJ	so	clause
+karena	CONJ	because	sub
+sebab	CONJ	because	sub
+jika	CONJ	if	sub
+kalau	CONJ	if	sub
+bila	CONJ	if	sub
+ketika	CONJ	when	sub
+saat	CONJ	when	sub
+sewaktu	CONJ	when	sub
+sebelum	CONJ	before	sub
+sesudah	CONJ	after	sub
+setelah	CONJ	after	sub
+sambil	CONJ	while	sub
+sementara	CONJ	while	sub
+supaya	CONJ	so that	sub
+agar	CONJ	so that	sub
+meskipun	CONJ	although	sub
+walaupun	CONJ	although	sub
+bahwa	CONJ	that	sub
+# ===== ADV =====
+sangat	ADV	very	deg=very
+amat	ADV	very	deg=very
+sekali	ADV	very	deg=very;post
+terlalu	ADV	too	deg=too
+agak	ADV	rather	deg=rather
+cukup	ADV	quite	deg=quite
+lebih	ADV	more	deg=more
+paling	ADV	most	deg=most
+selalu	ADV	always	mid
+sering	ADV	often	mid
+jarang	ADV	rarely	mid
+biasanya	ADV	usually	mid
+kadang-kadang	ADV	sometimes	mid
+terkadang	ADV	sometimes	mid
+tidak pernah	ADV	never	mid
+juga	ADV	also	mid
+hanya	ADV	only	mid
+cuma	ADV	only	mid
+segera	ADV	soon	
+lagi	ADV	again	
+bersama	ADV	together	
+di sini	ADV	here	
+di sana	ADV	there	
+di situ	ADV	there	
+ke sini	ADV	here	
+ke sana	ADV	there	
+mungkin	ADV	maybe	front
+tolong	ADV	please	please
+silakan	ADV	please	please
+# ===== TIME =====
+hari ini	TIME	today	tense=present
+malam ini	TIME	tonight	tense=present
+pagi ini	TIME	this morning	tense=present
+sore ini	TIME	this afternoon	tense=present
+sekarang	TIME	now	tense=present
+saat ini	TIME	now	tense=present
+setiap hari	TIME	every day	tense=present
+setiap pagi	TIME	every morning	tense=present
+setiap malam	TIME	every night	tense=present
+setiap minggu	TIME	every week	tense=present
+besok	TIME	tomorrow	tense=future
+besok pagi	TIME	tomorrow morning	tense=future
+besok malam	TIME	tomorrow night	tense=future
+lusa	TIME	the day after tomorrow	tense=future
+nanti	TIME	later	tense=future
+nanti malam	TIME	tonight	tense=future
+minggu depan	TIME	next week	tense=future
+bulan depan	TIME	next month	tense=future
+tahun depan	TIME	next year	tense=future
+kemarin	TIME	yesterday	tense=past
+kemarin malam	TIME	last night	tense=past
+tadi	TIME	earlier	tense=past
+tadi pagi	TIME	this morning	tense=past
+tadi malam	TIME	last night	tense=past
+semalam	TIME	last night	tense=past
+minggu lalu	TIME	last week	tense=past
+bulan lalu	TIME	last month	tense=past
+tahun lalu	TIME	last year	tense=past
+dulu	TIME	in the past	tense=past
+# ===== NUM / DET / CLF =====
+satu	NUM	one	
+dua	NUM	two	
+tiga	NUM	three	
+empat	NUM	four	
+lima	NUM	five	
+enam	NUM	six	
+tujuh	NUM	seven	
+delapan	NUM	eight	
+sembilan	NUM	nine	
+sepuluh	NUM	ten	
+sebelas	NUM	eleven	
+dua belas	NUM	twelve	
+dua puluh	NUM	twenty	
+seratus	NUM	one hundred	
+seribu	NUM	one thousand	
+nol	NUM	zero	
+seorang	DET	a	art
+sebuah	DET	a	art
+seekor	DET	a	art
+suatu	DET	a	art
+banyak	DET	many	pl;massen=much
+beberapa	DET	some	pl
+semua	DET	all	pl
+seluruh	DET	all	pl
+setiap	DET	every	
+tiap	DET	every	
+sedikit	DET	a few	pl;massen=a little
+para	DET	the	pl
+buah	CLF	-	
+ekor	CLF	-	
+biji	CLF	-	
+lembar	CLF	-	
+butir	CLF	-	
+batang	CLF	-	
+# ===== PHRASES =====
+terima kasih	PHR	thank you	
+terima kasih banyak	PHR	thank you very much	
+makasih	PHR	thanks	
+sama-sama	PHR	you're welcome	
+selamat pagi	PHR	good morning	
+selamat siang	PHR	good afternoon	
+selamat sore	PHR	good afternoon	
+selamat malam	PHR	good evening	
+selamat tidur	PHR	good night	
+selamat datang	PHR	welcome	
+selamat tinggal	PHR	goodbye	
+selamat jalan	PHR	have a safe trip	
+selamat ulang tahun	PHR	happy birthday	
+selamat makan	PHR	enjoy your meal	
+sampai jumpa	PHR	see you	
+sampai jumpa lagi	PHR	see you again	
+apa kabar	PHR	how are you	q
+bagaimana kabarmu	PHR	how are you	q
+bagaimana kabar kamu	PHR	how are you	q
+siapa nama kamu	PHR	what is your name	q
+siapa namamu	PHR	what is your name	q
+nama saya	PHR	my name is	
+berapa umur kamu	PHR	how old are you	q
+berapa umurmu	PHR	how old are you	q
+berapa harganya	PHR	how much is it	q
+berapa harga ini	PHR	how much is this	q
+permisi	PHR	excuse me	
+maaf	PHR	sorry	
+halo	PHR	hello	
+hai	PHR	hi	
+ya	PHR	yes	
+tentu saja	PHR	of course	
+tidak apa-apa	PHR	it's okay	
+ayo	ADV	let's	lets
+mari	ADV	let's	lets
+pernah	ADV	ever	mid
+dengan cepat	ADV	quickly	manner
+dengan pelan	ADV	slowly	manner
+dengan baik	ADV	well	manner
+dengan hati-hati	ADV	carefully	manner
+pelan-pelan	ADV	slowly	manner
+baik-baik	ADV	well	manner
+jalan-jalan	V	go for a walk	
+hari senin	NAME	Monday	day
+hari selasa	NAME	Tuesday	day
+hari rabu	NAME	Wednesday	day
+hari kamis	NAME	Thursday	day
+hari jumat	NAME	Friday	day
+hari sabtu	NAME	Saturday	day
+hari minggu	NAME	Sunday	day
+senin	NAME	Monday	day
+selasa	NAME	Tuesday	day
+rabu	NAME	Wednesday	day
+kamis	NAME	Thursday	day
+jumat	NAME	Friday	day
+sabtu	NAME	Saturday	day
+indonesia	NAME	Indonesia	
+inggris	NAME	England	
+bahasa inggris	NAME	English	
+bahasa indonesia	NAME	Indonesian	
+jakarta	NAME	Jakarta	
+bali	NAME	Bali	
+# ===== NOUN: people =====
+ibu	N	mother	kin;hum
+bunda	N	mother	kin;hum
+ayah	N	father	kin;hum
+bapak	N	father	kin;hum
+papa	N	dad	kin;hum
+mama	N	mom	kin;hum
+kakak	N	older sibling	kin;hum
+adik	N	younger sibling	kin;hum
+kakek	N	grandfather	kin;hum
+nenek	N	grandmother	kin;hum
+suami	N	husband	kin;hum
+istri	N	wife	kin;hum;pl=wives
+anak	N	child	hum;pl=children
+bayi	N	baby	hum;pl=babies
+keluarga	N	family	pl=families
+teman	N	friend	hum
+sahabat	N	best friend	hum
+tetangga	N	neighbor	hum
+tamu	N	guest	hum
+guru	N	teacher	hum
+murid	N	student	hum
+siswa	N	student	hum
+pelajar	N	student	hum
+mahasiswa	N	university student	hum
+dokter	N	doctor	hum
+perawat	N	nurse	hum
+polisi	N	police officer	hum
+petani	N	farmer	hum
+nelayan	N	fisherman	hum;pl=fishermen
+pedagang	N	merchant	hum
+penjual	N	seller	hum
+pembeli	N	buyer	hum
+koki	N	cook	hum
+sopir	N	driver	hum
+pekerja	N	worker	hum
+bos	N	boss	hum;pl=bosses
+raja	N	king	hum
+ratu	N	queen	hum
+orang	N	person	hum;pl=people
+laki-laki	N	man	hum;pl=men
+pria	N	man	hum;pl=men
+perempuan	N	woman	hum;pl=women
+wanita	N	woman	hum;pl=women
+# ===== NOUN: places =====
+rumah	N	house	loc=in;z=di;def
+rumah sakit	N	hospital	loc=at;def
+sekolah	N	school	loc=at;z=di,ke;def
+pasar	N	market	loc=at;def
+toko	N	store	loc=at;def
+kantor	N	office	loc=at;def
+kantor pos	N	post office	loc=at;def
+kota	N	city	loc=in;def
+desa	N	village	loc=in;def
+negara	N	country	loc=in;pl=countries
+taman	N	park	loc=in;def
+pantai	N	beach	loc=on;def
+gunung	N	mountain	loc=on
+sungai	N	river	loc=in;def
+laut	N	sea	loc=in;def
+danau	N	lake	loc=at;def
+hutan	N	forest	loc=in;def
+kebun	N	garden	loc=in;def
+kamar	N	room	loc=in
+kamar tidur	N	bedroom	loc=in
+kamar mandi	N	bathroom	loc=in;def
+dapur	N	kitchen	loc=in;def
+ruang tamu	N	living room	loc=in;def
+jalan	N	road	loc=on;def
+bandara	N	airport	loc=at;def
+stasiun	N	station	loc=at;def
+bank	N	bank	loc=at;def
+restoran	N	restaurant	loc=at
+perpustakaan	N	library	loc=in;def;pl=libraries
+masjid	N	mosque	loc=at;def
+gereja	N	church	loc=at;z=di,ke;def
+bioskop	N	cinema	loc=at;def
+universitas	N	university	loc=at;pl=universities
+hotel	N	hotel	loc=at
+lapangan	N	field	loc=on;def
+tempat	N	place	loc=in
+tempat tidur	N	bed	loc=in;z=di,ke
+# ===== NOUN: things =====
+buku	N	book	
+pensil	N	pencil	
+pena	N	pen	
+tas	N	bag	
+meja	N	table	loc=on
+kursi	N	chair	loc=on
+pintu	N	door	
+jendela	N	window	
+lampu	N	lamp	
+telepon	N	phone	
+ponsel	N	phone	
+komputer	N	computer	
+mobil	N	car	loc=in
+motor	N	motorbike	
+sepeda	N	bicycle	
+bus	N	bus	loc=on;pl=buses
+kereta	N	train	loc=on
+pesawat	N	airplane	loc=on
+kapal	N	ship	loc=on
+uang	N	money	mass
+kunci	N	key	
+baju	N	shirt	
+celana	N	pants	mass
+sepatu	N	shoe	
+topi	N	hat	
+kacamata	N	glasses	mass
+jam	N	hour	
+foto	N	photo	
+gambar	N	picture	
+surat	N	letter	
+kertas	N	paper	mass
+pisau	N	knife	pl=knives
+sendok	N	spoon	
+garpu	N	fork	
+piring	N	plate	
+gelas	N	glass	pl=glasses
+cangkir	N	cup	
+botol	N	bottle	
+payung	N	umbrella	
+hadiah	N	gift	
+mainan	N	toy	
+bola	N	ball	
+lagu	N	song	
+film	N	movie	
+berita	N	news	mass
+cerita	N	story	pl=stories
+nama	N	name	
+kata	N	word	
+bahasa	N	language	
+pertanyaan	N	question	
+jawaban	N	answer	
+masalah	N	problem	
+ide	N	idea	
+harga	N	price	
+nomor	N	number	
+hari	N	day	
+minggu	N	week	
+bulan	N	month	
+tahun	N	year	
+menit	N	minute	
+waktu	N	time	mass
+pagi	N	morning	
+siang	N	afternoon	
+sore	N	evening	
+malam	N	night	
+cuaca	N	weather	mass
+hujan	N	rain	mass
+angin	N	wind	mass
+api	N	fire	mass
+air	N	water	mass
+tanah	N	ground	
+pohon	N	tree	
+bunga	N	flower	
+daun	N	leaf	pl=leaves
+rumput	N	grass	mass
+batu	N	stone	
+pasir	N	sand	mass
+langit	N	sky	def
+# ===== NOUN: food =====
+makanan	N	food	mass
+minuman	N	drink	
+nasi	N	rice	mass
+roti	N	bread	mass
+kue	N	cake	
+daging	N	meat	mass
+ayam	N	chicken	
+ikan	N	fish	pl=fish
+telur	N	egg	
+sayur	N	vegetable	
+buah	N	fruit	
+apel	N	apple	
+pisang	N	banana	
+jeruk	N	orange	
+mangga	N	mango	
+susu	N	milk	mass
+teh	N	tea	mass
+kopi	N	coffee	mass
+gula	N	sugar	mass
+garam	N	salt	mass
+sup	N	soup	mass
+mie	N	noodles	mass
+sarapan	N	breakfast	mass
+makan siang	N	lunch	mass
+makan malam	N	dinner	mass
+# ===== NOUN: animals =====
+gajah	N	elephant	
+kucing	N	cat	
+anjing	N	dog	
+burung	N	bird	
+kuda	N	horse	
+sapi	N	cow	
+kambing	N	goat	
+bebek	N	duck	
+harimau	N	tiger	
+singa	N	lion	
+monyet	N	monkey	
+ular	N	snake	
+kelinci	N	rabbit	
+tikus	N	mouse	pl=mice
+# ===== NOUN: body & abstract =====
+kepala	N	head	
+mata	N	eye	
+telinga	N	ear	
+hidung	N	nose	
+mulut	N	mouth	
+tangan	N	hand	
+kaki	N	foot	pl=feet
+tubuh	N	body	pl=bodies
+gigi	N	tooth	pl=teeth
+rambut	N	hair	mass
+wajah	N	face	
+cinta	N	love	mass
+cinta	V	love	gen
+pekerjaan	N	job	
+kesehatan	N	health	mass
+kehidupan	N	life	pl=lives
+hidup	N	life	pl=lives
+mimpi	N	dream	
+rencana	N	plan	
+kesempatan	N	chance	
+hobi	N	hobby	pl=hobbies
+olahraga	N	sport	
+musik	N	music	mass
+sejarah	N	history	mass
+ilmu	N	science	mass
+pelajaran	N	lesson	
+ujian	N	exam	
+kelas	N	class	pl=classes
+tugas	N	task	
+permainan	N	game	
+perjalanan	N	trip	
+liburan	N	vacation	
+pesta	N	party	pl=parties
+ulang tahun	N	birthday	
+sesuatu	N	something	mass
+apa pun	N	anything	mass
+# ===== VERB (akar kata; bentuk meN-/di-/ber- diturunkan oleh mesin) =====
+makan	V	eat	
+minum	V	drink	
+tidur	V	sleep	
+bangun	V	wake up	
+mandi	V	take a bath	
+pergi	V	go	
+datang	V	come	
+pulang	V	go home	
+tiba	V	arrive	
+masuk	V	enter	
+keluar	V	go out	
+naik	V	go up	
+turun	V	go down	
+duduk	V	sit	
+berdiri	V	stand	
+lari	V	run	
+jalan	V	walk	
+terbang	V	fly	
+renang	V	swim	
+kerja	V	work	
+belajar	V	study	
+ajar	V	teach	
+baca	V	read	
+tulis	V	write	
+lihat	V	see	
+tonton	V	watch	
+dengar	V	hear	
+mendengarkan	V	listen to	
+bicara	V	speak	
+bilang	V	say	comp
+mengatakan	V	say	comp
+tanya	V	ask	
+jawab	V	answer	
+panggil	V	call	
+telepon	V	call	
+beli	V	buy	
+jual	V	sell	
+bayar	V	pay	
+ambil	V	take	
+beri	V	give	
+kasih	V	give	
+kirim	V	send	
+terima	V	receive	
+bawa	V	bring	
+taruh	V	put	
+simpan	V	keep	
+buka	V	open	
+tutup	V	close	
+mulai	V	start	
+selesai	V	finish	
+coba	V	try	
+pakai	V	use	
+guna	V	use	
+cari	V	look for	
+temu	V	find	
+bertemu	V	meet	
+menemui	V	meet	
+tunggu	V	wait for	
+bantu	V	help	
+tolong	V	help	
+suka	V	like	gen;comp
+menyukai	V	like	gen
+benci	V	hate	gen
+ingat	V	remember	comp
+lupa	V	forget	comp
+tahu	V	know	comp
+kenal	V	know	
+mengerti	V	understand	comp
+paham	V	understand	comp
+pikir	V	think	comp
+kira	V	guess	comp
+percaya	V	believe	comp
+harap	V	hope	comp
+rasa	V	feel	cop
+tinggal	V	live	
+hidup	V	live	
+mati	V	die	
+sembuh	V	recover	
+senyum	V	smile	
+tertawa	V	laugh	
+tangis	V	cry	
+nyanyi	V	sing	
+tari	V	dance	
+main	V	play	
+olahraga	V	exercise	
+masak	V	cook	
+cuci	V	wash	
+sapu	V	sweep	
+perbaiki	V	fix	
+memperbaiki	V	fix	
+buat	V	make	
+mengerjakan	V	do	
+melakukan	V	do	
+jadi	V	become	cop
+ada	V	be	special=ada
+punya	V	have	
+gambar	V	draw	
+memotret	V	take a photo	
+pinjam	V	borrow	
+ganti	V	change	
+pilih	V	choose	
+memutuskan	V	decide	
+jaga	V	take care of	
+jemput	V	pick up	
+antar	V	take	
+kunjung	V	visit	
+kumpul	V	gather	
+ajak	V	invite	
+undang	V	invite	
+membangun	V	build	
+hilang	V	disappear	
+jatuh	V	fall	
+lompat	V	jump	
+dorong	V	push	
+tarik	V	pull	
+angkat	V	lift	
+pegang	V	hold	
+peluk	V	hug	
+cium	V	kiss	
+potong	V	cut	
+isi	V	fill	
+tuang	V	pour	
+campur	V	mix	
+goreng	V	fry	
+rebus	V	boil	
+ukur	V	measure	
+hitung	V	count	
+tambah	V	add	
+kembali	V	return	
+lewat	V	pass	
+ikut	V	join	
+mampir	V	stop by	
+istirahat	V	rest	
+berangkat	V	leave	
+belok	V	turn	
+parkir	V	park	
+berdoa	V	pray	
+menikah	V	get married	
+lahir	V	be born	
+tumbuh	V	grow	
+sekolah	V	go to school	
+bersih	ADJ	clean	v=clean
+# ===== ADJECTIVE =====
+besar	ADJ	big	cmp=bigger;sup=biggest
+kecil	ADJ	small	cmp=smaller;sup=smallest
+tinggi	ADJ	tall	cmp=taller;sup=tallest
+pendek	ADJ	short	cmp=shorter;sup=shortest
+panjang	ADJ	long	cmp=longer;sup=longest
+lebar	ADJ	wide	cmp=wider;sup=widest
+sempit	ADJ	narrow	cmp=narrower;sup=narrowest
+tebal	ADJ	thick	cmp=thicker;sup=thickest
+tipis	ADJ	thin	cmp=thinner;sup=thinnest
+berat	ADJ	heavy	cmp=heavier;sup=heaviest
+ringan	ADJ	light	cmp=lighter;sup=lightest
+baru	ADJ	new	cmp=newer;sup=newest
+lama	ADJ	old	cmp=older;sup=oldest
+tua	ADJ	old	cmp=older;sup=oldest
+muda	ADJ	young	cmp=younger;sup=youngest
+bagus	ADJ	good	cmp=better;sup=best;adv=well
+baik	ADJ	good	cmp=better;sup=best;adv=well
+buruk	ADJ	bad	cmp=worse;sup=worst;adv=badly
+jelek	ADJ	ugly	cmp=uglier;sup=ugliest
+cantik	ADJ	beautiful	
+indah	ADJ	beautiful	
+tampan	ADJ	handsome	cmp=more handsome
+manis	ADJ	sweet	cmp=sweeter;sup=sweetest
+pahit	ADJ	bitter	cmp=more bitter
+asin	ADJ	salty	cmp=saltier;sup=saltiest
+asam	ADJ	sour	cmp=sourer;sup=sourest
+pedas	ADJ	spicy	cmp=spicier;sup=spiciest
+enak	ADJ	delicious	
+lezat	ADJ	delicious	
+panas	ADJ	hot	cmp=hotter;sup=hottest
+dingin	ADJ	cold	cmp=colder;sup=coldest
+hangat	ADJ	warm	cmp=warmer;sup=warmest
+sejuk	ADJ	cool	cmp=cooler;sup=coolest
+basah	ADJ	wet	cmp=wetter;sup=wettest
+kering	ADJ	dry	cmp=drier;sup=driest
+kotor	ADJ	dirty	cmp=dirtier;sup=dirtiest
+mudah	ADJ	easy	cmp=easier;sup=easiest;adv=easily
+sulit	ADJ	difficult	
+susah	ADJ	difficult	
+penting	ADJ	important	
+menarik	ADJ	interesting	
+membosankan	ADJ	boring	
+lucu	ADJ	funny	cmp=funnier;sup=funniest
+senang	ADJ	happy	cmp=happier;sup=happiest
+bahagia	ADJ	happy	cmp=happier;sup=happiest
+gembira	ADJ	happy	cmp=happier;sup=happiest
+sedih	ADJ	sad	cmp=sadder;sup=saddest
+marah	ADJ	angry	cmp=angrier;sup=angriest
+takut	ADJ	afraid	
+lelah	ADJ	tired	
+capek	ADJ	tired	
+lapar	ADJ	hungry	cmp=hungrier;sup=hungriest
+haus	ADJ	thirsty	cmp=thirstier;sup=thirstiest
+kenyang	ADJ	full	
+mengantuk	ADJ	sleepy	
+sehat	ADJ	healthy	cmp=healthier;sup=healthiest
+sakit	ADJ	sick	
+kuat	ADJ	strong	cmp=stronger;sup=strongest
+lemah	ADJ	weak	cmp=weaker;sup=weakest
+cepat	ADJ	fast	cmp=faster;sup=fastest;adv=fast
+lambat	ADJ	slow	cmp=slower;sup=slowest;adv=slowly
+pelan	ADJ	slow	cmp=slower;sup=slowest;adv=slowly
+pintar	ADJ	smart	cmp=smarter;sup=smartest
+pandai	ADJ	smart	cmp=smarter;sup=smartest
+bodoh	ADJ	stupid	
+rajin	ADJ	hardworking	
+malas	ADJ	lazy	cmp=lazier;sup=laziest
+sibuk	ADJ	busy	cmp=busier;sup=busiest
+kaya	ADJ	rich	cmp=richer;sup=richest
+miskin	ADJ	poor	cmp=poorer;sup=poorest
+murah	ADJ	cheap	cmp=cheaper;sup=cheapest
+mahal	ADJ	expensive	
+penuh	ADJ	full	
+kosong	ADJ	empty	
+terbuka	ADJ	open	
+tertutup	ADJ	closed	
+benar	ADJ	correct	
+salah	ADJ	wrong	
+sama	ADJ	the same	
+berbeda	ADJ	different	
+mirip	ADJ	similar	
+dekat	ADJ	near	cmp=nearer;sup=nearest
+jauh	ADJ	far	cmp=farther;sup=farthest
+sepi	ADJ	quiet	cmp=quieter;sup=quietest
+ramai	ADJ	crowded	
+tenang	ADJ	calm	cmp=calmer;sup=calmest
+ramah	ADJ	friendly	cmp=friendlier;sup=friendliest
+sopan	ADJ	polite	cmp=politer;sup=politest
+jahat	ADJ	mean	cmp=meaner;sup=meanest
+gemuk	ADJ	fat	cmp=fatter;sup=fattest
+kurus	ADJ	thin	cmp=thinner;sup=thinnest
+siap	ADJ	ready	
+yakin	ADJ	sure	
+bingung	ADJ	confused	
+terkejut	ADJ	surprised	
+kaget	ADJ	surprised	
+malu	ADJ	shy	
+bangga	ADJ	proud	
+khawatir	ADJ	worried	
+cemas	ADJ	anxious	
+kesal	ADJ	annoyed	
+puas	ADJ	satisfied	
+kecewa	ADJ	disappointed	
+hitam	ADJ	black	
+putih	ADJ	white	
+merah	ADJ	red	
+biru	ADJ	blue	
+hijau	ADJ	green	
+kuning	ADJ	yellow	
+cokelat	ADJ	brown	
+favorit	ADJ	favorite	
+# ===== BENTUK TAK BERATURAN BAHASA INGGRIS =====
+be	IRR	was	pp=been;ing=being
+have	IRR	had	pp=had;s=has
+do	IRR	did	pp=done;s=does
+go	IRR	went	pp=gone;s=goes
+say	IRR	said	pp=said
+make	IRR	made	pp=made
+take	IRR	took	pp=taken
+give	IRR	gave	pp=given
+see	IRR	saw	pp=seen
+eat	IRR	ate	pp=eaten
+drink	IRR	drank	pp=drunk
+sleep	IRR	slept	pp=slept
+buy	IRR	bought	pp=bought
+sell	IRR	sold	pp=sold
+find	IRR	found	pp=found
+know	IRR	knew	pp=known
+think	IRR	thought	pp=thought
+bring	IRR	brought	pp=brought
+come	IRR	came	pp=come;ing=coming
+run	IRR	ran	pp=run;ing=running
+write	IRR	wrote	pp=written;ing=writing
+read	IRR	read	pp=read;ing=reading
+sit	IRR	sat	pp=sat;ing=sitting
+stand	IRR	stood	pp=stood
+speak	IRR	spoke	pp=spoken
+get	IRR	got	pp=gotten;ing=getting
+put	IRR	put	pp=put;ing=putting
+leave	IRR	left	pp=left;ing=leaving
+meet	IRR	met	pp=met
+pay	IRR	paid	pp=paid
+send	IRR	sent	pp=sent
+build	IRR	built	pp=built
+begin	IRR	began	pp=begun;ing=beginning
+wake	IRR	woke	pp=woken;ing=waking
+swim	IRR	swam	pp=swum;ing=swimming
+fly	IRR	flew	pp=flown;s=flies
+sing	IRR	sang	pp=sung
+draw	IRR	drew	pp=drawn
+teach	IRR	taught	pp=taught;s=teaches
+hear	IRR	heard	pp=heard
+feel	IRR	felt	pp=felt
+keep	IRR	kept	pp=kept
+understand	IRR	understood	pp=understood
+forget	IRR	forgot	pp=forgotten;ing=forgetting
+hold	IRR	held	pp=held
+fall	IRR	fell	pp=fallen
+choose	IRR	chose	pp=chosen;ing=choosing
+wear	IRR	wore	pp=worn
+become	IRR	became	pp=become;ing=becoming
+lose	IRR	lost	pp=lost;ing=losing
+tell	IRR	told	pp=told
+cut	IRR	cut	pp=cut;ing=cutting
+hurt	IRR	hurt	pp=hurt
+lend	IRR	lent	pp=lent
+sweep	IRR	swept	pp=swept
+die	IRR	died	pp=died;ing=dying
