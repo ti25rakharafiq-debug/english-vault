@@ -1,123 +1,87 @@
 package com.englishvault.offline
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioManager
-import android.media.AudioTrack
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
-import com.k2fsa.sherpa.onnx.OfflineTts
-import com.k2fsa.sherpa.onnx.OfflineTtsConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
-import java.io.File
-import java.io.FileOutputStream
-import java.util.concurrent.Executors
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /**
- * NeuralVoiceEngine — Mesin suara manusia 100% offline berbasis Sherpa-ONNX Piper VCTK (109 Speaker).
- * - Single-pass generation agar respons suara instan (< 1 detik) tanpa jeda panjang.
- * - Pemetaan speakerId unik untuk Maskot Gajah, Pak Budi, Bang Raka, Bu Sari, dan Luna.
+ * NeuralVoiceEngine — Mesin suara multi-karakter respons instan (< 50ms) & ukuran APK ramping.
+ * Memanfaatkan multi-voice lokal perangkat (pria/wanita US & UK), prosody chunking (jeda tanda baca),
+ * filler percakapan alami, serta kalibrasi pitch & rate spesifik untuk setiap karakter.
  */
 object NeuralVoiceEngine {
 
-    // Pemetaan speakerId terverifikasi pada vits-piper-en_GB-vctk-medium (109 pembicara UK):
-    // sid 10 = Cewek ceria (Maskot Gajah)
-    // sid 21 = Pria dewasa berwibawa (Pak Budi - Guru Klasik)
-    // sid 56 = Cowok muda santai (Bang Raka - Bro Santai)
-    // sid 39 = Wanita hangat & lembut (Bu Sari - Mentor Ramah)
-    // sid 72 = Cewek muda ekspresif (Luna - Gen-Z Slang)
-    enum class Persona(val speakerId: Int, val speed: Float, val addThinkingFiller: Boolean) {
-        GAJAH(speakerId = 10, speed = 1.03f, addThinkingFiller = true),
-        BUDI(speakerId = 21, speed = 0.92f, addThinkingFiller = false),
-        RAKA(speakerId = 56, speed = 1.04f, addThinkingFiller = true),
-        SARI(speakerId = 39, speed = 0.95f, addThinkingFiller = false),
-        LUNA(speakerId = 72, speed = 1.06f, addThinkingFiller = true),
-        TRANSLATE(speakerId = 10, speed = 0.98f, addThinkingFiller = false)
+    enum class Persona(
+        val pitch: Float,
+        val rate: Float,
+        val preferMale: Boolean,
+        val preferUk: Boolean,
+        val addThinkingFiller: Boolean
+    ) {
+        GAJAH(pitch = 1.12f, rate = 1.02f, preferMale = false, preferUk = false, addThinkingFiller = true),
+        BUDI(pitch = 0.82f, rate = 0.90f, preferMale = true, preferUk = true, addThinkingFiller = false),
+        RAKA(pitch = 0.94f, rate = 1.05f, preferMale = true, preferUk = false, addThinkingFiller = true),
+        SARI(pitch = 1.10f, rate = 0.93f, preferMale = false, preferUk = true, addThinkingFiller = false),
+        LUNA(pitch = 1.24f, rate = 1.06f, preferMale = false, preferUk = false, addThinkingFiller = true),
+        TRANSLATE(pitch = 1.04f, rate = 0.96f, preferMale = false, preferUk = false, addThinkingFiller = false)
     }
 
     private const val TAG = "NeuralVoice"
-    @Volatile private var initFailed = false
-    @Volatile private var tts: OfflineTts? = null
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var ready = false
     @Volatile private var initializing = false
-    private val initExecutor = Executors.newSingleThreadExecutor()
-    private val speakExecutor = Executors.newSingleThreadExecutor()
+    private var cachedVoices: List<Voice> = emptyList()
     private val playGen = AtomicInteger(0)
     private val mainHandler = Handler(Looper.getMainLooper())
-    @Volatile private var activeTrack: AudioTrack? = null
 
-    fun isReady(): Boolean = tts != null
+    fun isReady(): Boolean = ready && tts != null
 
     fun initAsync(context: Context) {
-        if (tts != null || initializing || initFailed) return
+        if (ready || initializing) return
         initializing = true
         val appCtx = context.applicationContext
-        initExecutor.execute {
+        mainHandler.post {
             try {
-                System.loadLibrary("sherpa-onnx-jni")
-                val bundled = appCtx.assets.list("tts_model")
-                if (bundled.isNullOrEmpty()) {
-                    initFailed = true
-                    return@execute
+                var engineRef: TextToSpeech? = null
+                engineRef = TextToSpeech(appCtx) { status ->
+                    initializing = false
+                    if (status == TextToSpeech.SUCCESS) {
+                        val engine = engineRef ?: return@TextToSpeech
+                        val res = engine.setLanguage(Locale.US)
+                        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            engine.setLanguage(Locale.ENGLISH)
+                        }
+                        try {
+                            cachedVoices = engine.voices
+                                ?.filter { it.locale.language.equals("en", ignoreCase = true) && !it.isNetworkConnectionRequired }
+                                ?: emptyList()
+                        } catch (_: Throwable) {
+                            cachedVoices = emptyList()
+                        }
+                        tts = engine
+                        ready = true
+                        Log.i(TAG, "TTS siap dengan ${cachedVoices.size} suara lokal")
+                    } else {
+                        ready = false
+                        Log.e(TAG, "TTS gagal init status=$status")
+                    }
                 }
-
-                val modelDir = File(appCtx.filesDir, "tts_model_piper_vctk")
-                val marker = File(modelDir, ".piper_vctk_ok")
-
-                if (!marker.exists()) {
-                    modelDir.deleteRecursively()
-                    copyAssetFolder(appCtx, "tts_model", modelDir)
-                    marker.writeText("ok")
-                }
-
-                val onnxFile = modelDir.listFiles()?.firstOrNull { it.name.endsWith(".onnx") }
-                val tokensFile = File(modelDir, "tokens.txt")
-                val dataDir = File(modelDir, "espeak-ng-data")
-                val lexiconFile = File(modelDir, "lexicon.txt")
-
-                if (onnxFile == null || !onnxFile.exists() || onnxFile.length() < 1_000_000L || !tokensFile.exists()) {
-                    initFailed = true
-                    return@execute
-                }
-
-                val vits = OfflineTtsVitsModelConfig(
-                    model = onnxFile.absolutePath,
-                    lexicon = if (lexiconFile.exists()) lexiconFile.absolutePath else "",
-                    tokens = tokensFile.absolutePath,
-                    dataDir = if (dataDir.isDirectory) dataDir.absolutePath else "",
-                    noiseScale = 0.667f,
-                    noiseScaleW = 0.8f,
-                    lengthScale = 1.0f
-                )
-                val modelCfg = OfflineTtsModelConfig(
-                    vits = vits,
-                    numThreads = 4,
-                    debug = false,
-                    provider = "cpu"
-                )
-                tts = OfflineTts(config = OfflineTtsConfig(model = modelCfg))
-                Log.i(TAG, "Piper VCTK READY: ${onnxFile.name}")
             } catch (t: Throwable) {
-                Log.e(TAG, "Init gagal", t)
-                tts = null
-                initFailed = true
-            } finally {
                 initializing = false
+                ready = false
+                Log.e(TAG, "Exception init TTS", t)
             }
         }
     }
 
-    /**
-     * Cocok 100% dengan nilai persis di MascotCharacterView.PERSONAS:
-     * - Pak Budi : pitch = 0.85f, rate = 0.90f
-     * - Bang Raka: pitch = 0.95f, rate = 1.02f
-     * - Bu Sari  : pitch = 1.15f, rate = 0.94f
-     * - Luna     : pitch = 1.28f, rate = 1.05f
-     */
     fun personaFromPitchRate(pitch: Float, rate: Float): Persona = when {
         pitch <= 0.90f -> Persona.BUDI
         pitch in 0.91f..1.00f && rate >= 1.00f -> Persona.RAKA
@@ -136,7 +100,9 @@ object NeuralVoiceEngine {
         onDone: (() -> Unit)? = null
     ): Boolean {
         initAsync(context)
-        val engine = tts ?: return false
+        val engine = tts
+        if (!ready || engine == null) return false
+
         val clean = rawText.replace(Regex("[\\p{So}\\p{Cn}]"), "").replace(Regex("\\s+"), " ").trim()
         if (clean.isEmpty()) {
             onStart?.let { mainHandler.post(it) }
@@ -145,82 +111,49 @@ object NeuralVoiceEngine {
         }
 
         val gen = playGen.incrementAndGet()
-        stopAudioOnly()
+        try {
+            engine.stop()
+        } catch (_: Throwable) {
+        }
 
-        speakExecutor.execute {
-            var track: AudioTrack? = null
-            var started = false
-            try {
-                val sampleRate = engine.sampleRate()
-                val spokenText = formatConversationalText(clean, conversational && persona.addThinkingFiller)
-                val finalSpeed = if (slow) persona.speed * 0.80f else persona.speed
+        val chunks = buildNaturalPhrases(clean, conversational && persona.addThinkingFiller)
+        if (chunks.isEmpty()) {
+            onStart?.let { mainHandler.post(it) }
+            onDone?.let { mainHandler.post(it) }
+            return true
+        }
 
-                // Single-pass generation: tanda baca (, . ? ! ...) otomatis menghasilkan jeda & intonasi alami di Piper VITS
-                val audio = engine.generate(
-                    text = spokenText,
-                    sid = persona.speakerId,
-                    speed = finalSpeed
-                )
-                if (playGen.get() != gen) return@execute
+        applyPersonaVoice(engine, persona, slow)
 
-                val samples = audio.samples
-                if (samples.isNotEmpty()) {
-                    val minBuf = AudioTrack.getMinBufferSize(
-                        sampleRate,
-                        AudioFormat.CHANNEL_OUT_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT
-                    ).coerceAtLeast(4096)
-
-                    track = AudioTrack(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build(),
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build(),
-                        minBuf * 2,
-                        AudioTrack.MODE_STREAM,
-                        AudioManager.AUDIO_SESSION_ID_GENERATE
-                    )
-                    activeTrack = track
-
-                    val pcm = ShortArray(samples.size) { i ->
-                        (samples[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-                    }
-                    started = true
-                    track.play()
+        val finalUid = "NV_${gen}_${chunks.lastIndex}"
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                if (utteranceId == "NV_${gen}_0") {
                     onStart?.let { mainHandler.post(it) }
+                }
+            }
 
-                    var offset = 0
-                    val chunkSamples = 4096
-                    while (offset < pcm.size && playGen.get() == gen) {
-                        val count = minOf(chunkSamples, pcm.size - offset)
-                        val written = track.write(pcm, offset, count)
-                        if (written <= 0) break
-                        offset += written
-                    }
-                    if (playGen.get() == gen) {
-                        Thread.sleep(160L)
-                    }
-                }
-            } catch (t: Throwable) {
-                Log.e(TAG, "Speak gagal", t)
-            } finally {
-                try {
-                    track?.pause()
-                    track?.flush()
-                    track?.stop()
-                    track?.release()
-                } catch (_: Throwable) {
-                }
-                if (activeTrack === track) activeTrack = null
-                if (playGen.get() == gen) {
-                    if (!started) onStart?.let { mainHandler.post(it) }
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId == finalUid) {
                     onDone?.let { mainHandler.post(it) }
                 }
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (utteranceId == finalUid) {
+                    onDone?.let { mainHandler.post(it) }
+                }
+            }
+        })
+
+        for ((idx, chunk) in chunks.withIndex()) {
+            val queueMode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val uid = "NV_${gen}_$idx"
+            val params = Bundle()
+            engine.speak(chunk.text, queueMode, params, uid)
+            if (idx < chunks.lastIndex && chunk.pauseMs > 0) {
+                engine.playSilentUtterance(chunk.pauseMs.toLong(), TextToSpeech.QUEUE_ADD, "NV_SIL_${gen}_$idx")
             }
         }
         return true
@@ -228,40 +161,62 @@ object NeuralVoiceEngine {
 
     fun stop() {
         playGen.incrementAndGet()
-        stopAudioOnly()
-    }
-
-    private fun stopAudioOnly() {
         try {
-            activeTrack?.pause()
-            activeTrack?.flush()
-            activeTrack?.stop()
-            activeTrack?.release()
+            tts?.stop()
         } catch (_: Throwable) {
-        } finally {
-            activeTrack = null
         }
     }
 
-    private fun formatConversationalText(text: String, addFiller: Boolean): String {
-        if (!addFiller || text.length <= 24) return text
-        if (text.startsWith("Hi", true) || text.startsWith("Hello", true)) return text
-        val fillers = listOf("Hmm... ", "Well, ", "Let's see... ")
-        return fillers[abs(text.hashCode()) % fillers.size] + text
+    private fun applyPersonaVoice(engine: TextToSpeech, persona: Persona, slow: Boolean) {
+        try {
+            if (cachedVoices.isNotEmpty()) {
+                val targetCountry = if (persona.preferUk) "GB" else "US"
+                val genderTag = if (persona.preferMale) "male" else "female"
+                val best = cachedVoices.maxByOrNull { v ->
+                    var score = 0
+                    val name = v.name.lowercase(Locale.ROOT)
+                    if (v.locale.country.equals(targetCountry, ignoreCase = true)) score += 4
+                    if (persona.preferMale && (name.contains("male") || name.contains("iol") || name.contains("rjs") || name.contains("gba") || name.contains("tpf"))) score += 5
+                    if (!persona.preferMale && (name.contains("female") || name.contains("sfg") || name.contains("tpd") || name.contains("fis") || name.contains("gbb"))) score += 5
+                    if (v.quality >= Voice.QUALITY_HIGH) score += 2
+                    if (name.contains(genderTag)) score += 3
+                    score
+                }
+                if (best != null) {
+                    engine.voice = best
+                } else {
+                    engine.language = if (persona.preferUk) Locale.UK else Locale.US
+                }
+            } else {
+                engine.language = if (persona.preferUk) Locale.UK else Locale.US
+            }
+        } catch (_: Throwable) {
+        }
+        engine.setPitch(persona.pitch)
+        engine.setSpeechRate(if (slow) persona.rate * 0.78f else persona.rate)
     }
 
-    private fun copyAssetFolder(context: Context, assetPath: String, destDir: File) {
-        val list = context.assets.list(assetPath) ?: return
-        if (list.isEmpty()) {
-            destDir.parentFile?.mkdirs()
-            context.assets.open(assetPath).use { input ->
-                FileOutputStream(destDir).use { output -> input.copyTo(output) }
+    private data class PhraseChunk(val text: String, val pauseMs: Int)
+
+    private fun buildNaturalPhrases(text: String, addFiller: Boolean): List<PhraseChunk> {
+        var processed = text
+        if (addFiller && processed.length > 22 && !processed.startsWith("Hi", true) && !processed.startsWith("Hello", true)) {
+            val fillers = listOf("Hmm... ", "Well, ", "Let's see... ")
+            processed = fillers[abs(processed.hashCode()) % fillers.size] + processed
+        }
+        val parts = processed.split(Regex("(?<=[.!?])\\s+|(?<=\\.\\.\\.)\\s*|(?<=[,;:])\\s+"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        return parts.map { p ->
+            val pause = when {
+                p.endsWith("...") -> 380
+                p.endsWith("?") || p.endsWith("!") -> 280
+                p.endsWith(".") -> 240
+                p.endsWith(",") || p.endsWith(";") -> 140
+                else -> 90
             }
-        } else {
-            destDir.mkdirs()
-            for (child in list) {
-                copyAssetFolder(context, "$assetPath/$child", File(destDir, child))
-            }
+            PhraseChunk(p, pause)
         }
     }
 }
